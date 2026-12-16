@@ -1,0 +1,23 @@
+name: Compilar instalador Windows
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Instalar Inno Setup
+        run: choco install innosetup --no-progress -y
+      - name: Gerar instalador
+        shell: pwsh
+        run: ./build.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Dorinha-Windows
+          path: installer-output/Dorinha-Instalador.exe
+
