@@ -1,0 +1,22 @@
+# Dorinha
+
+Aplicação Windows para transcrever palestras localmente e revisar o texto com a API do DeepSeek. Baixe o vídeo do Google Drive para o computador antes de selecioná-lo; o aplicativo não acessa o Drive diretamente.
+
+## Uso
+
+1. Instale e abra o Dorinha. Selecione o vídeo ou áudio e a pasta de saída.
+2. Informe uma chave da API do DeepSeek com saldo disponível. A chave fica apenas na memória durante a execução.
+3. Escolha o modelo local: `small` é mais rápido, `medium` é o padrão e `large-v3` exige mais memória e tempo, mas pode reconhecer melhor gravações difíceis.
+4. Confirme o envio da transcrição ao DeepSeek. O áudio permanece no computador. O modelo local é baixado automaticamente na primeira utilização de cada opção, exigindo internet e espaço em disco; o arquivo de modelo é armazenado no cache do usuário. A revisão também requer internet e pode gerar custos na API.
+5. Cada execução cria uma pasta própria para o vídeo. A árvore na janela mostra o vídeo de referência e os arquivos relacionados: `audio_melhorado.wav`, `transcricao_original.txt`, `texto_normalizado.txt` e `transcricao_e_texto_normalizado.docx`. Selecione um arquivo e clique em **Abrir arquivo selecionado**, ou dê um clique duplo; o áudio abre no reprodutor padrão do Windows. Use **Abrir demanda existente** para voltar a uma pasta criada anteriormente. O arquivo `demanda.json` registra o caminho do vídeo de origem; o vídeo não é copiado para a pasta.
+
+O áudio melhorado pode ocupar bastante espaço, pois é salvo em WAV sem compressão. Caso a revisão falhe, o áudio e a transcrição original permanecem na pasta criada. Uma interrupção durante a transcrição pode deixar apenas texto parcial. Arquivos ainda não criados aparecem indicados na árvore.
+
+O processamento aplica filtros de ruído e normalização de volume antes do reconhecimento com faster-whisper em CPU. A qualidade depende da gravação: ruído, sobreposição de vozes e palavras inaudíveis podem causar erros ou omissões. Revise o documento comparando-o com o áudio; a normalização é uma proposta, não uma verificação factual. O texto pode conter dados sensíveis e é transmitido ao DeepSeek.
+
+## Compilação no Windows
+
+Instale Python 3.11 e Inno Setup 6 no computador de desenvolvimento e execute `powershell -ExecutionPolicy Bypass -File .\build.ps1`. O resultado será `installer-output\Dorinha-Instalador.exe`. O instalador inclui o interpretador Python, bibliotecas e FFmpeg; não é necessário instalar essas dependências na máquina de uso. O modelo de reconhecimento é baixado no primeiro uso, não está incluído no instalador. A compilação requer acesso à internet para obter dependências. O fluxo GitHub Actions também gera o instalador como artefato.
+
+O DeepSeek recebe blocos de texto por meio da [API de chat](https://api-docs.deepseek.com/api/create-chat-completion/). A aplicação rejeita respostas interrompidas para evitar apresentar uma revisão incompleta como concluída.
+
