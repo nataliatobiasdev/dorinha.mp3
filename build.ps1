@@ -6,8 +6,13 @@ if (-not (Test-Path '.venv\Scripts\python.exe')) {
 }
 & .venv\Scripts\python.exe -m pip install -r requirements.txt
 if ($LASTEXITCODE -ne 0) { throw 'Falha ao instalar dependências de compilação.' }
-& .venv\Scripts\python.exe -m PyInstaller --noconfirm --clean --windowed --onedir --name Dorinha --collect-all faster_whisper --collect-all ctranslate2 --collect-all tokenizers --collect-all imageio_ffmpeg app.py
+& .venv\Scripts\python.exe -m PyInstaller --noconfirm --clean --windowed --onedir --name Dorinha --collect-submodules numpy --collect-all faster_whisper --collect-all ctranslate2 --collect-all tokenizers --collect-all imageio_ffmpeg app.py
 if ($LASTEXITCODE -ne 0) { throw 'Falha ao criar a aplicação.' }
+$testResult = Join-Path $PWD 'build\self-test.txt'
+Remove-Item -LiteralPath $testResult -ErrorAction SilentlyContinue
+$test = Start-Process -FilePath (Join-Path $PWD 'dist\Dorinha\Dorinha.exe') -ArgumentList @('--self-test', ('"' + $testResult + '"')) -Wait -PassThru
+if (Test-Path -LiteralPath $testResult) { Get-Content -LiteralPath $testResult }
+if ($test.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $testResult) -or (Get-Content -Raw -LiteralPath $testResult).Trim() -ne 'OK') { throw 'O aplicativo empacotado falhou no teste de inicialização.' }
 $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
 if (-not (Test-Path $compiler)) { throw 'Instale Inno Setup 6 para gerar o instalador.' }
 & $compiler installer.iss
