@@ -2,11 +2,33 @@ import os
 import json
 import queue
 import subprocess
+import sys
 import tempfile
 import threading
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
+
+# O executável empacotado precisa testar suas próprias dependências, sem abrir
+# diálogos que possam mascarar erros durante a compilação automatizada.
+if len(sys.argv) == 3 and sys.argv[1] == '--self-test':
+    import traceback
+    try:
+        import numpy as np
+        import imageio_ffmpeg as ffmpeg
+        import requests as _requests
+        import docx as _docx
+        from faster_whisper import WhisperModel as _WhisperModel
+        assert np.array([1, 2]).sum() == 3
+        result = subprocess.run([ffmpeg.get_ffmpeg_exe(), '-version'], capture_output=True,
+                                creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0), timeout=30)
+        if result.returncode:
+            raise RuntimeError('FFmpeg não iniciou corretamente')
+        Path(sys.argv[2]).write_text('OK', encoding='utf-8')
+    except Exception:
+        Path(sys.argv[2]).write_text(traceback.format_exc(), encoding='utf-8')
+        sys.exit(1)
+    sys.exit(0)
 
 import imageio_ffmpeg
 import requests
