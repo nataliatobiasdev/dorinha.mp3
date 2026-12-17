@@ -17,7 +17,8 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 from dorinha_ui import apply_theme, demand, metrics  # noqa: E402
 from dorinha_ui.widgets.dashboard import Dashboard  # noqa: E402
 from dorinha_ui.widgets.demand_view import DemandView  # noqa: E402
-from dorinha_ui.widgets.playground import Playground, PlayfulDorinha  # noqa: E402
+from dorinha_ui.widgets.playground import Playground  # noqa: E402
+from dorinha_ui.widgets.thinking import ResultDorinha, ThinkingDorinha  # noqa: E402
 
 APP = QApplication.instance() or QApplication([])
 apply_theme(APP)
@@ -134,30 +135,58 @@ class DashboardTest(unittest.TestCase):
 
 
 class PlaygroundTest(unittest.TestCase):
-    def test_animation_runs_and_stops_without_text(self):
+    def test_thinking_face_runs_and_stops_without_text(self):
         from PySide6.QtWidgets import QLabel
         pg = Playground()
         pg.show()
         pg.start()
         if pg.dorinha.animated:
             self.assertTrue(pg.dorinha.running())
-        self.assertEqual(pg.findChildren(QLabel), [])       # sem frases embaixo da cena
+        self.assertEqual(pg.findChildren(QLabel), [])        # sem frases
         pg.stop()
         self.assertFalse(pg.dorinha.running())
         pg.close()
 
-    def test_pose_moves_and_loops(self):
-        d = PlayfulDorinha(220)
-        a, b = d.pose(0.0), d.pose(0.75)
-        self.assertNotEqual(a['ball'], b['ball'])           # o novelo se mexe
-        self.assertNotEqual(a['spin'], b['spin'])
-        period = 2 * math.pi / 2.1
-        self.assertAlmostEqual(d.pose(0.3)['spin'], d.pose(0.3 + period)['spin'], places=6)
-        for t in (0, 0.5, 1, 1.5, 2, 2.5):                   # o novelo fica dentro da cena
-            ball = d.pose(t)['ball']
-            self.assertTrue(20 < ball.x() < 200 and 20 < ball.y() < 130)
-        pm = d.grab()
-        self.assertFalse(pm.isNull())
+    def test_expressions_cycle(self):
+        d = ThinkingDorinha(320)
+        seen = [d.pose(t)['expression'] for t in (0.5, 4.0, 7.5, 11.0, 14.0)]
+        self.assertEqual(seen[:4], ['pensativa', 'curiosa', 'feliz', 'concentrada'])
+        self.assertEqual(seen[4], 'pensativa')                # volta ao começo
+        self.assertNotIn('emojis', d.pose(1.0))               # progresso sem emojis
+        self.assertFalse(d.grab().isNull())
+
+    def test_result_faces(self):
+        ok, bad = ResultDorinha(True), ResultDorinha(False)
+        self.assertEqual(ok.pose(0)['expression'], 'feliz')
+        self.assertEqual(bad.pose(0)['expression'], 'triste')
+        self.assertNotIn('badge', ok.pose(0))                 # só a carinha, sem emojis
+        self.assertFalse(bad.grab().isNull())
+
+
+class ErrorSummaryTest(unittest.TestCase):
+    def _folder(self, tmp, status, error):
+        folder = Path(tmp)
+        (folder / 'tempos_processamento.json').write_text(json.dumps({'status': status}), encoding='utf-8')
+        if error is not None:
+            (folder / 'erro.txt').write_text('Traceback (most recent call last):\n  File "x.py"\n' + error, encoding='utf-8')
+        return folder
+
+    def test_error_shows_sad_dorinha(self):
+        from dorinha_ui.widgets.dashboard import ErrorSummary
+        with tempfile.TemporaryDirectory() as tmp:
+            m = metrics.load(self._folder(tmp, 'falhou', "AttributeError: 'NoneType' object has no attribute 'write'"))
+            self.assertTrue(m.failed)
+            self.assertIn('NoneType', m.error)
+            card = ErrorSummary(m)
+            self.assertEqual(card.dorinha.pose(0)['expression'], 'triste')
+
+    def test_interruption_is_not_an_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertFalse(metrics.load(self._folder(tmp, 'interrompido', None)).failed)
+        with tempfile.TemporaryDirectory() as tmp:   # demandas antigas gravavam a interrupção em erro.txt
+            m = metrics.load(self._folder(tmp, 'falhou', 'ui_main.JobCancelled'))
+            self.assertFalse(m.failed)
+            self.assertEqual(m.status, 'interrompido')
 
 
 if __name__ == '__main__':

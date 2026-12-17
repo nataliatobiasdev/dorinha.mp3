@@ -105,9 +105,10 @@ class ProgressTracker:
                        'percent': 100.0, 'elapsed_seconds': max(0, now - self.started),
                        'status': 'concluido', 'step_statuses': dict(self.states)})
 
-    def fail(self):
+    def fail(self, timing_status='falhou'):
+        """timing_status: 'falhou' (erro) ou 'interrompido' (a pessoa pediu para parar)."""
         now = self.clock()
         self._record_stage(now)
-        self._save_timing('falhou', now)
+        self._save_timing(timing_status, now)
         self.emit(self.current, 'Não foi possível concluir esta etapa. Confira os arquivos já salvos.', status='falhou')
 

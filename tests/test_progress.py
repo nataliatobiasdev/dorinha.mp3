@@ -73,3 +73,14 @@ class ProgressTest(unittest.TestCase):
 if __name__ == '__main__':
     unittest.main()
 
+
+
+class CancelTimingTest(unittest.TestCase):
+    def test_interruption_is_recorded_apart_from_errors(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'tempos.json'
+            tracker = ProgressTracker(lambda _: None)
+            tracker.attach_timing(path)
+            tracker.emit('transcribe', 'Transcrevendo')
+            tracker.fail('interrompido')
+            self.assertEqual(json.loads(path.read_text(encoding='utf-8'))['status'], 'interrompido')

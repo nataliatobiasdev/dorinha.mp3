@@ -43,7 +43,8 @@ BUCKET_SECONDS = 60
 
 @dataclass
 class Metrics:
-    status: str | None = None                # "concluido", "falhou", "em_andamento"
+    status: str | None = None                # "concluido", "falhou", "interrompido", "em_andamento"
+    error: str | None = None                 # última linha do erro.txt (o que deu errado)
     audio_seconds: float | None = None
     words: int | None = None
     words_per_minute: float | None = None
@@ -75,6 +76,11 @@ class Metrics:
     def finished(self) -> bool:
         """Painel só para demandas concluídas, com texto."""
         return self.status == "concluido" and bool(self.words)
+
+    @property
+    def failed(self) -> bool:
+        """Terminou com erro (não conta quando a pessoa interrompeu)."""
+        return self.status == "falhou" or (self.error is not None and self.status != "concluido")
 
 
 def _json(path: Path):
@@ -161,8 +167,17 @@ def load(folder: str | Path) -> Metrics:
     if m.words and speech:
         m.words_per_minute = m.words / (speech / 60)
 
+    try:
+        lines = [l.strip() for l in (folder / "erro.txt").read_text(encoding="utf-8").splitlines() if l.strip()]
+        if lines and "JobCancelled" not in lines[-1]:   # demandas antigas gravavam a interrupção como erro
+            m.error = lines[-1]
+    except OSError:
+        pass
+
     if isinstance(timing, dict):
         m.status = timing.get("status")
+        if m.status == "falhou" and m.error is None and (folder / "erro.txt").is_file():
+            m.status = "interrompido"
         m.total_seconds = _number(timing.get("duracao_total_segundos"))
         stages = timing.get("etapas_segundos") or {}
         if isinstance(stages, dict):

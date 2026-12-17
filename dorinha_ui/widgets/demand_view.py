@@ -14,7 +14,7 @@ from ..demand import QUALITY, Demand, DemandFile, human_size
 from ..theme import set_prop
 from .. import metrics
 from .buttons import PrimaryButton, glass_button
-from .dashboard import Dashboard
+from .dashboard import Dashboard, ErrorSummary
 from .feedback import chip
 
 # extension (or "dir") → (icon background token, stroke token, svg body)
@@ -202,6 +202,10 @@ class DemandView(QWidget):
         if stats.finished:
             self._section("Resumo da missão")
             self.dashboard = Dashboard(stats)
+            self.body.addWidget(self.dashboard)
+        elif stats.failed:
+            self._section("Resumo da missão")
+            self.dashboard = ErrorSummary(stats)
             self.body.addWidget(self.dashboard)
         if tech:
             self.toggle_tech = QPushButton(f"Detalhes técnicos ({sum(f.exists for f in tech)})")
