@@ -53,7 +53,7 @@ If you are on 0.3.3 or earlier, install 0.4.0 once from the link above. From the
 
 ### Progress in 7 steps
 
-While it works, the screen shows the current step, the total percentage and an estimate of the time left:
+While it works, the screen shows the current step, the total percentage and the elapsed time:
 
 1. Audio extraction
 2. Quality analysis
@@ -63,9 +63,9 @@ While it works, the screen shows the current step, the total percentage and an e
 6. AI review
 7. Final document
 
-Dorinha only cleans up noise and adjusts the volume when the audio needs it. When it doesn't, those steps show as skipped. The review step also shows as skipped when it is turned off. The time estimate is approximate and appears once there is enough data to calculate it.
+Dorinha only cleans up noise and adjusts the volume when the audio needs it. When it doesn't, those steps show as skipped. The review step also shows as skipped when it is turned off.
 
-Meanwhile, Dorinha plays with a ball of yarn: musical notes float out of her and turn into hearts, butterflies flutter by and cute messages change every few seconds. If Windows animations are off (Settings > Accessibility > Visual effects), the scene stays still.
+Meanwhile, Dorinha's face changes expression: thoughtful, curious, happy and focused. If Windows animations are off (Settings > Accessibility > Visual effects), it stays still.
 
 ![Progress in 7 steps](docs/screens/4-progresso.png)
 
@@ -84,7 +84,7 @@ Each transcription becomes a **demand**: its own folder, named with the date and
   - a minute-by-minute confidence chart, with the minutes worth a listen marked in pink (hover to see each minute);
   - what Dorinha noticed in the audio and what she did about it;
   - the AI review score and the first passages flagged for checking.
-  The dashboard appears on finished demands. Whisper's confidence is an indicator for comparing passages, not an accuracy percentage.
+  The dashboard appears on finished demands, with a happy Dorinha. If the demand ended with an error, a sad Dorinha shows the reason (the full details are in `erro.txt`). A transcription you stopped does not count as an error. Whisper's confidence is an indicator for comparing passages, not an accuracy percentage.
 - **Detalhes técnicos** (technical details): the audio diagnosis, samples from five points of the recording, confidence per segment, the AI assessment and the time each step took.
 - **Abrir documento** (open document) and **Abrir pasta** (open folder) buttons.
 

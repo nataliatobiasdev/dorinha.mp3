@@ -51,7 +51,7 @@ Quem está na 0.3.3 ou antes precisa instalar a 0.4.0 uma vez pelo link acima. D
 
 ### Acompanhe o progresso em 7 etapas
 
-Durante o trabalho, a tela mostra a etapa atual, a porcentagem total e uma estimativa de tempo:
+Durante o trabalho, a tela mostra a etapa atual, a porcentagem total e o tempo decorrido:
 
 1. Extração do áudio
 2. Análise da qualidade
@@ -61,9 +61,9 @@ Durante o trabalho, a tela mostra a etapa atual, a porcentagem total e uma estim
 6. Revisão com IA
 7. Documento final
 
-A Dorinha só limpa o ruído e ajusta o volume quando o áudio precisa. Quando não precisa, essas etapas aparecem como puladas. A revisão também aparece como pulada se estiver desligada. A estimativa de tempo é aproximada e aparece depois que há dados suficientes para calcular.
+A Dorinha só limpa o ruído e ajusta o volume quando o áudio precisa. Quando não precisa, essas etapas aparecem como puladas. A revisão também aparece como pulada se estiver desligada.
 
-Enquanto isso, a Dorinha brinca com um novelo de lã: as notas musicais que saem dela viram corações no caminho, borboletas passeiam e frases fofas vão trocando a cada poucos segundos. Se o Windows estiver com as animações desligadas (Configurações > Acessibilidade > Efeitos visuais), a cena fica parada.
+Enquanto isso, a carinha da Dorinha vai mudando de expressão: pensativa, curiosa, feliz e concentrada. Se o Windows estiver com as animações desligadas (Configurações > Acessibilidade > Efeitos visuais), ela fica parada.
 
 ![Progresso em 7 etapas](docs/screens/4-progresso.png)
 
@@ -82,7 +82,7 @@ Cada transcrição vira uma **demanda**: uma pasta própria, com data e nome do 
   - um gráfico da confiança minuto a minuto, com os minutos que merecem uma ouvida marcados em rosa (passe o mouse para ver cada minuto);
   - o que a Dorinha notou no áudio e o que fez para tratá-lo;
   - a nota da revisão da IA e os primeiros trechos marcados para conferir.
-  O painel aparece nas demandas concluídas. A confiança do Whisper é um indicador para comparar trechos, não uma porcentagem de acerto.
+  O painel aparece nas demandas concluídas, com a Dorinha feliz. Se a demanda terminou com erro, aparece a Dorinha triste com o motivo do erro (o detalhe completo fica em `erro.txt`). Uma transcrição que você interrompeu não conta como erro. A confiança do Whisper é um indicador para comparar trechos, não uma porcentagem de acerto.
 - **Detalhes técnicos**: o diagnóstico do áudio, as amostras de cinco pontos da gravação, a confiança por segmento, a avaliação da IA e os tempos de cada etapa.
 - Botões **Abrir documento** e **Abrir pasta**.
 
