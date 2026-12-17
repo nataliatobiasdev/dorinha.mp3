@@ -38,19 +38,19 @@ class Sidebar(GlassCard):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setFixedWidth(248)
+        self.setFixedWidth(T.SIZE["sidebar_w"])
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(16, 20, 16, 16)
+        lay.setContentsMargins(14, 18, 14, 14)
         lay.setSpacing(6)
 
         brand = QHBoxLayout()
         brand.setSpacing(10)
-        brand.addWidget(Mascot(size=48, mood="default"))
+        brand.addWidget(Mascot(size=44, mood="default"))
         name = QLabel("Dorinha")
-        name.setStyleSheet(f"font-family: Fredoka; font-size: 24px; font-weight: 700; color: {T.COLORS['ink']};")
+        name.setStyleSheet(f"font-family: Fredoka; font-size: 23px; font-weight: 700; color: {T.COLORS['ink']};")
         brand.addWidget(name, 1)
         lay.addLayout(brand)
-        lay.addSpacing(14)
+        lay.addSpacing(12)
 
         self.group = QButtonGroup(self)
         self.group.setExclusive(True)
@@ -183,7 +183,7 @@ class Sidebar(GlassCard):
         for d in demands:
             stem = Path(d.video_name).stem
             fm = self.fontMetrics()
-            b = QPushButton(fm.elidedText(stem, Qt.ElideRight, 150) + f"\n{d.modified:%d/%m · %H:%M}")
+            b = QPushButton(fm.elidedText(stem, Qt.ElideRight, 140) + f"\n{d.modified:%d/%m · %H:%M}")
             b.setToolTip(f"{d.video_name}\n{d.folder}")
             color = {"success": "success", "info": "sky", "danger": "danger"}.get(QUALITY[d.quality][0], "lavender") if d.quality else "lavender"
             b.setIcon(_svg_icon(DOT, T.COLORS[color], 14))

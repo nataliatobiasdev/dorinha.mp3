@@ -32,10 +32,10 @@ def _icon_svg(kind: str) -> bytes:
 class _IconTile(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setFixedSize(68, 68)
+        self.setFixedSize(60, 60)
         self.svg = QSvgWidget(self)
-        self.svg.setFixedSize(32, 32)
-        self.svg.move(18, 18)
+        self.svg.setFixedSize(28, 28)
+        self.svg.move(16, 16)
 
     def paintEvent(self, _):
         p = QPainter(self)
@@ -45,7 +45,7 @@ class _IconTile(QWidget):
         for pos, col in T.GRADIENT_ICON:
             g.setColorAt(pos, QColor(col))
         path = QPainterPath()
-        path.addRoundedRect(QRectF(self.rect()), 22, 22)
+        path.addRoundedRect(QRectF(self.rect()), 20, 20)
         p.fillPath(path, g)
 
 
@@ -58,19 +58,19 @@ class DropZone(QWidget):
         self.setCursor(Qt.PointingHandCursor)
         self.setFocusPolicy(Qt.StrongFocus)
         self.setAccessibleName("Escolher vídeo ou áudio")
-        self.setMinimumHeight(150)
+        self.setMinimumHeight(120)
         self._path = ""
         self._hover = False
         lay = QHBoxLayout(self)
-        lay.setContentsMargins(28, 22, 24, 22)
-        lay.setSpacing(20)
+        lay.setContentsMargins(24, 16, 24, 16)
+        lay.setSpacing(18)
         self.icon = _IconTile()
         lay.addWidget(self.icon, 0, Qt.AlignVCenter)
         col = QVBoxLayout()
         col.setSpacing(4)
         self.title = QLabel()
         self.title.setProperty("role", "h2")
-        self.title.setStyleSheet("font-size: 20px;")
+        self.title.setStyleSheet("font-size: 19px;")
         self.sub = QLabel()
         self.sub.setProperty("role", "hint")
         self.sub.setStyleSheet("font-size: 14px;")

@@ -130,6 +130,18 @@ class WindowTest(unittest.TestCase):
         self.assertFalse(w.busy)
         self.assertEqual(w.status.kind, 'warn')
 
+    def test_form_fits_without_scroll(self):
+        # Notebook com zoom de 125%: área útil de 1536 x 816; a janela abre com até 768 de altura.
+        w = self.win
+        w.resize(1180, 768)
+        w.show_new()
+        w.show()
+        for _ in range(3):
+            QApplication.processEvents()
+        scroll = w.pages.widget(w.PAGE_NEW)
+        self.assertLessEqual(scroll.widget().minimumSizeHint().height(), scroll.viewport().height())
+        self.assertFalse(scroll.verticalScrollBar().isVisible())
+
     def test_progress_events(self):
         w = self.win
         w.begin({'file': str(self.video), 'model': 'medium', 'review': False})

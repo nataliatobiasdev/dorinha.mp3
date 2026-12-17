@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import time
 
-from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtGui import QPainter
+from PySide6.QtCore import QPointF, Qt, QTimer, Signal
+from PySide6.QtGui import QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QProgressBar, QVBoxLayout, QWidget
 
 from .. import tokens as T
@@ -72,7 +72,7 @@ def chip(text: str, kind: str = "neutral") -> QLabel:
 _STEP_LOOK = {
     "pendente": (None, "pending", None),
     "em_andamento": (None, "active", ("Agora", "info")),
-    "concluido": ("✓", "done", None),
+    "concluido": ("", "done", None),   # ✓ desenhado: as fontes do app não têm o glifo
     "pulado": ("–", "skipped", ("Pulada", "neutral")),
     "falhou": ("!", "error", ("Falhou", "danger")),
 }
@@ -88,6 +88,22 @@ def _badge_css(style: str) -> str:
         "skipped": f"background:{c['neutral_bg']}; border:2px dashed {c['lavender']}; color:{c['muted']};",
         "error": f"background:{c['danger_bg']}; border:2px solid {c['danger']}; color:{c['danger_fg']};",
     }[style]
+
+
+def _tick_pixmap(size: int = 14, color: str = "white", ratio: float = 2.0) -> QPixmap:
+    pm = QPixmap(int(size * ratio), int(size * ratio))
+    pm.setDevicePixelRatio(ratio)
+    pm.fill(Qt.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.Antialiasing)
+    k = size / 14
+    p.setPen(QPen(qcolor(color), 2.2 * k, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+    path = QPainterPath(QPointF(3 * k, 7.5 * k))
+    path.lineTo(QPointF(5.8 * k, 10.2 * k))
+    path.lineTo(QPointF(11 * k, 4 * k))
+    p.drawPath(path)
+    p.end()
+    return pm
 
 
 class _Step(QWidget):
@@ -109,7 +125,11 @@ class _Step(QWidget):
 
     def set_state(self, state: str):
         text, style, tag = _STEP_LOOK.get(state, _STEP_LOOK["pendente"])
-        self.badge.setText(text or str(self.index))
+        if state == "concluido":
+            self.badge.setPixmap(_tick_pixmap())
+        else:
+            self.badge.setPixmap(QPixmap())
+            self.badge.setText(text or str(self.index))
         self.badge.setStyleSheet(_badge_css(style))
         muted = state in ("pendente", "pulado")
         self.title.setStyleSheet(f"font-weight: {700 if state == 'em_andamento' else 600}; color: {T.COLORS['muted'] if muted else T.COLORS['ink']};")

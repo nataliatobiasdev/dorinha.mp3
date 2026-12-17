@@ -20,8 +20,8 @@ QToolTip {
 }
 
 /* ── Text roles (set with widget.setProperty("role", "...")) ───────────── */
-QLabel[role="h1"]      { font-family: "${font_display}"; font-size: 28px; font-weight: 700; }
-QLabel[role="h2"]      { font-family: "${font_display}"; font-size: 22px; font-weight: 600; }
+QLabel[role="h1"]      { font-family: "${font_display}"; font-size: 26px; font-weight: 700; }
+QLabel[role="h2"]      { font-family: "${font_display}"; font-size: 21px; font-weight: 600; }
 QLabel[role="label"]   { font-size: 14px; font-weight: 800; }
 QLabel[role="hint"]    { font-size: 13px; color: ${muted}; }
 QLabel[role="caption"] { font-size: 12px; font-weight: 800; color: ${muted}; }

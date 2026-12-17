@@ -106,6 +106,7 @@ class DemandView(QWidget):
         self.kicker.setProperty("role", "caption")
         self.title = QLabel()
         self.title.setProperty("role", "h1")
+        self.title.setStyleSheet("font-size: 22px;")   # nomes de arquivo longos: menor que o título das outras telas
         self.title.setWordWrap(True)
         self.folder = QLabel()
         self.folder.setProperty("role", "hint")
