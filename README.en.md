@@ -2,7 +2,7 @@
 
 [Português](README.md) · **English**
 
-Dorinha is a free Windows app that turns videos and audio recordings of lectures, classes, meetings, podcasts and interviews into text, right on your computer. Transcription runs locally with OpenAI's Whisper (faster-whisper), so **your audio never leaves your machine**. If you want, you can turn on a review step where DeepSeek AI fixes punctuation and rates the quality of the transcript.
+Dorinha is a free Windows app that turns videos and audio recordings of lectures, classes, meetings, podcasts and interviews into text, right on your computer. Transcription runs locally with OpenAI's Whisper (faster-whisper), so **your audio never leaves your machine**. The text comes out as flowing paragraphs with punctuation fixed on your computer, plus a version with timestamps. If you want, an AI (Gemini or DeepSeek) can review the text and rate the quality of the transcript.
 
 > Dorinha is made for **Portuguese-language recordings**: transcription is set to Portuguese, and the interface is in Brazilian Portuguese.
 
@@ -33,8 +33,9 @@ This link always gives you the latest version. You can see every version and its
    | `medium` | Balanced. **Recommended.** |
    | `large-v3` | Most accurate and slowest. Uses more memory. Good for hard recordings. |
 
-4. If you want, turn on **Revisar com DeepSeek** (Review with DeepSeek). See [below](#ai-review-with-deepseek-optional).
-5. Click **Transcrever** (Transcribe).
+4. Pick the **Tratamento do áudio** (audio treatment) mode. See [below](#audio-treatment).
+5. If you want, turn on the **Área de revisão agêntica** (AI review area) and choose Gemini or DeepSeek. See [below](#ai-review-area-optional).
+6. Click **Transcrever** (Transcribe).
 
 ![Form ready to transcribe](docs/screens/3-pronto.png)
 
@@ -61,9 +62,9 @@ Each transcription becomes a **demand**: its own folder, named with the date and
 - **Quality badge** (only when the review is on):
   - **Aprovada** (approved): the review found no problems.
   - **Com ressalvas** (with caveats): some parts should be checked against the audio.
-  - **Confira o áudio** (check the audio): the transcript may be unreliable, so no revised text is produced.
+  - **Confira o áudio** (check the audio): the transcript may be unreliable. The revised text still comes, with the passages to check.
 - The main **files**: the Word document, the revised text, the original transcript and the processed audio.
-- **Detalhes técnicos** (technical details): the audio diagnosis, samples from the beginning, middle and end, confidence per segment, the AI assessment and the time each step took.
+- **Detalhes técnicos** (technical details): the audio diagnosis, samples from five points of the recording, confidence per segment, the AI assessment and the time each step took.
 - **Abrir documento** (open document) and **Abrir pasta** (open folder) buttons.
 
 ### Sidebar
@@ -71,12 +72,43 @@ Each transcription becomes a **demand**: its own folder, named with the date and
 - **Nova transcrição** (new transcription) goes back to the form.
 - **Recentes** (recent) lists the demands in the "Salvar em" folder, newest first.
 - **Abrir outra demanda** (open another demand) opens a demand stored in another folder.
+- **Gerenciar** (manage), next to Recentes, shows a trash button on each demand. Deleting asks for confirmation and moves the folder to the Windows Recycle Bin, where you can restore it.
+- While transcribing, **Interromper** (stop) ends the job at the next safe point and keeps the files already saved. Closing the window with the X asks for confirmation.
 
-## AI review with DeepSeek (optional)
+## Flowing text (always, on your computer)
 
-The review is **off by default**. When it is on, Dorinha sends **only the transcript text** (never the audio) to the [DeepSeek](https://www.deepseek.com/) API. DeepSeek normalizes punctuation, flags passages that don't make sense and gives the quality badge. Dorinha asks you to confirm before sending anything.
+Every transcript produces `transcricao.txt` and `transcricao.docx` as **flowing text**: Whisper's segments are joined, paragraphs start at long pauses, spacing, capitals and punctuation are fixed, stutters like "é é" are removed, and phrases Whisper makes up during silence ("Legendas pela comunidade Amara.org") are dropped. No word is replaced. `transcricao_original.txt` keeps the raw output, one segment per line.
+
+## Timestamped version
+
+Each demand also has `transcricao_com_tempos.docx` and `transcricao_com_tempos.txt`: short blocks, each starting with the moment in the audio, such as `[12:34]` or `[1:02:15]`, so you can find a passage to check quickly.
+
+## Audio treatment
+
+**Tratamento do áudio** (audio treatment) on the form has three modes:
+
+| Mode | What it does |
+|---|---|
+| **Automático** (automatic, default) | Measures the recording and applies only the filters it needs. |
+| **Testar e escolher** (test and choose) | Builds candidate treatments, applies each to three hard 20 s passages, transcribes them with the same Whisper model and keeps the one Whisper understands best. Takes a few extra minutes. |
+| **Desligado** (off) | Transcribes the audio as it came from the file. |
+
+**What is measured** (in `diagnostico_audio.json`): channels (detects a silent channel or inverted phase, which would erase the voice when mixing to mono), integrated loudness, loudness range and true peak, clipping, DC offset, noise floor and contrast with speech, mains hum (50/60 Hz), low rumble, muffled voice (energy above 1 kHz), bandwidth, loudness differences between speakers and syllable definition (a hint of room echo or constant noise). Five 15 s samples (at 0, 25, 50, 75 and 100% of the recording) confirm the findings.
+
+**Possible treatments**, each with its reason recorded: channel choice, high-pass (70 or 100 Hz), hum notch filters, clipping repair, noise reduction tuned to the contrast, consonant-band boost, dynamic levelling between speakers, normalization to -18 LUFS and a limiter. The summary also goes into the Word documents.
+
+Room echo cannot be removed reliably without an audio AI model; it is only flagged.
+
+## AI review area (optional)
+
+The review is **off by default**. When it is on, Dorinha sends **only the flowing text** (never the audio) to the AI you pick. It fixes punctuation and spelling, organizes paragraphs, flags passages that don't make sense and gives the quality badge. Dorinha asks you to confirm before sending anything. Each tab has a **Como configurar** (how to set up) button with a step-by-step guide.
+
+- **Gemini (first tab):** free, no credit card, through [Google AI Studio](https://aistudio.google.com/apikey). The free tier has per-minute and per-day limits, per project. The daily quota resets at midnight Pacific time. See your limits at [aistudio.google.com/rate-limit](https://aistudio.google.com/rate-limit). When the per-minute limit is hit, Dorinha waits and retries. On the free tier, Google may use the text you send to improve its products.
+- **DeepSeek:** pay as you go, with a prepaid balance (details below).
 
 With the review off, nothing goes online except the model downloads.
+
+### DeepSeek
 
 ### Why do you need account balance?
 
@@ -98,13 +130,13 @@ The cost is low: a one-hour lecture usually costs a few US cents. See current pr
    3. Give it a name, such as `Dorinha`, and confirm.
 4. **Copy the key right away.** It starts with `sk-`, and DeepSeek shows the full key only once. If you lose it, delete that key and create a new one.
 5. In Dorinha:
-   1. Turn on **Revisar com DeepSeek**.
+   1. Turn on the **Área de revisão agêntica** and pick the **DeepSeek** tab.
    2. Paste the key into **Chave da API** (API key).
    3. Click **Salvar** (Save).
 
 ### Where the key is stored
 
-- The key is stored in **Windows Credential Manager**, for your Windows user only. Dorinha fills it in for you next time.
+- The key is stored in **Windows Credential Manager**, for your Windows user only. Each provider has its own key. Dorinha fills them in for you next time.
 - It is never written to files, logs or the demand folder.
 - To delete the key from your computer, click **Remover** (Remove).
 - If your key leaks, delete it under [API keys](https://platform.deepseek.com/api_keys) and create a new one.
@@ -114,7 +146,8 @@ The cost is low: a one-hour lecture usually costs a few US cents. See current pr
 - **Always check against the audio.** The transcript may have errors, omissions or sensitive data. The quality badge is a suggestion, not a guarantee.
 - **NVIDIA GPU:** if there is a CUDA-capable card, Dorinha uses the GPU. If the GPU fails, it carries on on the CPU without losing what it already transcribed.
 - **"Unable to open file 'model.bin'" right after installing:** close Dorinha, open it again and transcribe again. The downloaded model stays on your computer.
-- **Weak or noisy audio:** Dorinha measures loudness and noise and only fixes them when the whole file and the samples agree. It does not fix echo, robotic voice or codec artifacts.
+- **Weak, muffled or noisy audio:** see [Audio treatment](#audio-treatment). For hard recordings, the `medium` or `large-v3` model helps most. Echo and robotic voice are flagged, not removed.
+- **Part of the speech has no text:** if less than 80% of the detected speech becomes text, the document warns you. Check those passages in the audio using the timestamped version.
 - **Very repetitive text or very low confidence:** Dorinha skips the online review, at no cost, and delivers the raw text with a warning.
 - WAV files are uncompressed and can get large. You can delete them afterwards if you don't need them.
 

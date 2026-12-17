@@ -13,7 +13,9 @@ import pipeline  # noqa: E402
 
 class DocumentStub:
     def add_heading(self, *args, **kwargs): pass
-    def add_paragraph(self, *args, **kwargs): pass
+    def add_paragraph(self, *args, **kwargs):
+        from unittest.mock import MagicMock
+        return MagicMock()
     def add_page_break(self): pass
     def save(self, path): Path(path).write_text('documento', encoding='utf-8')
 
@@ -37,6 +39,7 @@ class ReviewTest(unittest.TestCase):
                     audio.setsampwidth(2)
                     audio.setframerate(16000)
                     audio.writeframes(b'\0\0' * 16000)
+                return {'lufs_integrado': -18, 'canais': {'mixagem': 'media'}}
             def process(original, output, diagnostic, ffmpeg, progress, plan=None):
                 import shutil
                 progress({'stage': 'cleanup', 'action': 'Limpeza pulada.', 'status': 'pulado'})
@@ -86,6 +89,7 @@ class ReviewTest(unittest.TestCase):
                     audio.setsampwidth(2)
                     audio.setframerate(16000)
                     audio.writeframes(b'\0\0' * 16000)
+                return {'lufs_integrado': -18, 'canais': {'mixagem': 'media'}}
             def process(original, output, diagnostic, ffmpeg, progress, plan=None):
                 import shutil
                 progress({'stage': 'cleanup', 'action': 'Pulada', 'status': 'pulado'})

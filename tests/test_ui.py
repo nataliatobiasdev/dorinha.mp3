@@ -18,6 +18,8 @@ import ui_main  # noqa: E402
 from dorinha_ui import apply_theme, demand  # noqa: E402
 
 APP = QApplication.instance() or QApplication([])
+# Nos testes, fechar a janela não abre a caixa de confirmação.
+ui_main.MainWindow.confirm_close = lambda self: True
 apply_theme(APP)
 
 
@@ -80,17 +82,53 @@ class WindowTest(unittest.TestCase):
         w.drop.setPath(str(self.video))
         self.assertTrue(w.cta.isEnabled())
         self.assertEqual(w.cta.text(), 'Transcrever')
-        self.assertTrue(w.key_field.isHidden())
+        self.assertTrue(w.review_box.panel.isHidden())
         w.review.setChecked(True)
-        self.assertFalse(w.key_field.isHidden())
+        self.assertFalse(w.review_box.panel.isHidden())
+        self.assertEqual(w.review_box.provider(), 'gemini')   # Gemini é a primeira aba
         self.assertEqual(w.cta.text(), 'Transcrever e revisar')
         self.assertFalse(w.cta.isEnabled())
-        self.assertIn('chave da API', w.status.text.text())
-        w.key.setText('sk-1')
+        self.assertIn('chave do Gemini', w.status.text.text())
+        w.set_key('gemini', 'AIza-1')
         self.assertTrue(w.cta.isEnabled())
-        self.assertEqual(w.job()['api_key'], 'sk-1')
+        job = w.job()
+        self.assertEqual((job['provider'], job['api_key'], job['provider_model']), ('gemini', 'AIza-1', 'gemini-3.5-flash-lite'))
+        w.review_box.set_provider('deepseek')
+        self.assertFalse(w.cta.isEnabled())
+        w.set_key('deepseek', 'sk-1')
+        self.assertEqual((w.job()['provider'], w.job()['api_key']), ('deepseek', 'sk-1'))
         w.review.setChecked(False)
         self.assertEqual(w.job()['api_key'], '')
+
+    def test_sidebar_manage_and_delete(self):
+        w = self.win
+        folder = make_demand(self.tmp.name)
+        w.refresh_recent()
+        self.assertFalse(w.sidebar._trash[0].isVisible())
+        w.show()
+        w.sidebar.manage.setChecked(True)
+        self.assertTrue(w.sidebar._trash[0].isVisible())
+        asked = []
+        with patch.object(ui_main.MainWindow, '_ask', lambda self, *a: asked.append(a) or True):
+            got = []
+            w.delete_demand_requested.connect(got.append)
+            w.sidebar._trash[0].click()
+        self.assertEqual(got, [str(folder)])
+        self.assertIn('Lixeira', asked[0][1])
+
+    def test_cancel_button(self):
+        w = self.win
+        w.begin({'file': str(self.video), 'model': 'small', 'review': False})
+        self.assertFalse(w.progress.cancel.isHidden())
+        self.assertEqual(w.progress.cancel.text(), 'Interromper')
+        got = []
+        w.cancel_requested.connect(lambda: got.append(1))
+        with patch.object(ui_main.MainWindow, '_ask', lambda self, *a: True):
+            w.progress.cancel.click()
+        self.assertEqual(got, [1])
+        w.cancelled()
+        self.assertFalse(w.busy)
+        self.assertEqual(w.status.kind, 'warn')
 
     def test_progress_events(self):
         w = self.win
@@ -129,7 +167,7 @@ class ControllerTest(unittest.TestCase):
             video = Path(tmp) / 'palestra.mp4'
             video.write_bytes(b'v')
 
-            def fake_run_job(video, folder, key, model, progress, job_created=None, review=True):
+            def fake_run_job(video, folder, key, model, progress, job_created=None, review=True, **kwargs):
                 job = make_demand(folder, 'palestra_ok', review=review)
                 job_created(job)
                 progress({'stage': 'extract', 'step_index': 1, 'total_steps': 7, 'stage_label': 'Extração do áudio',
@@ -148,6 +186,36 @@ class ControllerTest(unittest.TestCase):
                 self.assertTrue(wait_until(lambda: win.pages.currentIndex() == win.PAGE_DEMAND))
                 self.assertIsNone(ctrl.thread)
                 self.assertEqual(win.demand_view.demand.folder.name, 'palestra_ok')
+                win.close()
+
+
+    def test_cancel_stops_at_next_progress_event(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            video = Path(tmp) / 'palestra.mp4'
+            video.write_bytes(b'v')
+
+            def fake_run_job(video, folder, key, model, progress, job_created=None, review=True, **kwargs):
+                job = make_demand(folder, 'palestra_x', review=review)
+                job_created(job)
+                for _ in range(500):
+                    progress({'stage': 'transcribe', 'step_index': 5, 'total_steps': 7, 'stage_label': 'Transcrição',
+                              'detail_message': '.', 'percent': 50, 'eta_seconds': None, 'elapsed_seconds': 0,
+                              'status': 'em_andamento', 'step_statuses': {}})
+                    time.sleep(0.01)
+                raise AssertionError('não interrompeu')
+
+            fake_module = type(sys)('pipeline')
+            fake_module.run_job = fake_run_job
+            with patch.dict(sys.modules, {'pipeline': fake_module}), \
+                 patch.object(ui_main.credentials, 'load_key', return_value='', create=True):
+                win = ui_main.MainWindow(ui_main.STEPS, default_out_dir=tmp)
+                ctrl = ui_main.Controller(win)
+                win.drop.setPath(str(video))
+                win.cta.click()
+                self.assertTrue(wait_until(lambda: ctrl.worker is not None))
+                ctrl.cancel()
+                self.assertTrue(wait_until(lambda: ctrl.thread is None))
+                self.assertEqual(win.demand_view.kicker.text(), 'INTERROMPIDA')
                 win.close()
 
 

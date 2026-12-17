@@ -1,8 +1,9 @@
-"""Chave do DeepSeek no Gerenciador de Credenciais do usuário do Windows."""
+"""Chaves de API (Gemini, DeepSeek) no Gerenciador de Credenciais do usuário do Windows."""
 import ctypes
 from ctypes import wintypes
 
 TARGET = 'Dorinha/DeepSeek/API'
+TARGETS = {'deepseek': TARGET, 'gemini': 'Dorinha/Gemini/API'}
 _GENERIC = 1
 _LOCAL_MACHINE = 2  # Persiste entre sessões, sem compartilhar com outros usuários.
 _NOT_FOUND = 1168
@@ -30,13 +31,17 @@ def _api():
     return lib
 
 
+def target_for(provider):
+    return TARGETS[provider]
+
+
 def save_key(key, target=TARGET):
     data = key.encode('utf-16-le')
     if not data or len(data) > 2560:
         raise ValueError('A chave está vazia ou é longa demais.')
     blob = (ctypes.c_ubyte * len(data)).from_buffer_copy(data)
     cred = _Credential(Type=_GENERIC, TargetName=target, CredentialBlobSize=len(data),
-                       CredentialBlob=blob, Persist=_LOCAL_MACHINE, UserName='DeepSeek')
+                       CredentialBlob=blob, Persist=_LOCAL_MACHINE, UserName=target.split('/')[1])
     if not _api().CredWriteW(ctypes.byref(cred), 0):
         raise ctypes.WinError(ctypes.get_last_error())
 
