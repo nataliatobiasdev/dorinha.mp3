@@ -127,6 +127,7 @@ Os arquivos WAV não são comprimidos e podem ficar grandes. Se você não preci
 
 - **Confira sempre com o áudio.** A transcrição pode ter erros, omissões ou dados sensíveis. O selo de qualidade é uma sugestão, não uma garantia.
 - **GPU NVIDIA:** se houver uma placa compatível com CUDA, a Dorinha usa a GPU. Se ela falhar, a Dorinha continua na CPU sem perder o que já transcreveu.
+- **Erro "Unable to open file 'model.bin'" logo após instalar:** feche a Dorinha pelo X, abra de novo e transcreva outra vez. O modelo já baixado continua no computador.
 - **Áudio fraco ou com ruído:** a Dorinha mede o volume e o ruído e só corrige quando o arquivo inteiro e as amostras concordam. Ela não corrige eco, voz robotizada nem falhas de codec.
 - **Texto muito repetitivo ou com confiança muito baixa:** a Dorinha pula a revisão online, sem custo, e entrega o texto bruto com um aviso.
 - Se a revisão falhar, a transcrição e os áudios continuam na pasta da demanda.

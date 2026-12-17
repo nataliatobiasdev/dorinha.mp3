@@ -113,6 +113,7 @@ The cost is low: a one-hour lecture usually costs a few US cents. See current pr
 
 - **Always check against the audio.** The transcript may have errors, omissions or sensitive data. The quality badge is a suggestion, not a guarantee.
 - **NVIDIA GPU:** if there is a CUDA-capable card, Dorinha uses the GPU. If the GPU fails, it carries on on the CPU without losing what it already transcribed.
+- **"Unable to open file 'model.bin'" right after installing:** close Dorinha, open it again and transcribe again. The downloaded model stays on your computer.
 - **Weak or noisy audio:** Dorinha measures loudness and noise and only fixes them when the whole file and the samples agree. It does not fix echo, robotic voice or codec artifacts.
 - **Very repetitive text or very low confidence:** Dorinha skips the online review, at no cost, and delivers the raw text with a warning.
 - WAV files are uncompressed and can get large. You can delete them afterwards if you don't need them.
