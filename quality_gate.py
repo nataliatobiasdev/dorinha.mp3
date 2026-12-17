@@ -230,7 +230,7 @@ def normalize(text, key, progress, metadata, provider='gemini', model=None):
     with requests.Session() as session:
         for index, piece in enumerate(pieces, 1):
             done = f'{index - 1} de {len(pieces)} trechos concluídos'
-            progress({'stage': 'review', 'action': f'Avaliando trecho {index} de {len(pieces)} com {label}.', 'fraction': (index - 1) / len(pieces), 'detail': done + ' · tempo restante indisponível'})
+            progress({'stage': 'review', 'action': f'Avaliando trecho {index} de {len(pieces)} com {label}.', 'fraction': (index - 1) / len(pieces), 'detail': done})
             def retry_wait(seconds, attempt):
                 progress({'stage': 'review', 'action': f'{label} pediu uma pausa (limite por minuto). Nova tentativa {attempt} em {int(seconds)} s.',
                           'fraction': (index - 1) / len(pieces), 'detail': done})
@@ -255,7 +255,7 @@ def normalize(text, key, progress, metadata, provider='gemini', model=None):
                     progress({'stage': 'review', 'action': f'Resposta de {label} fora do formato. Pedindo o trecho {index} de novo.',
                               'fraction': (index - 1) / len(pieces), 'detail': done})
             results.append(result)
-            progress({'stage': 'review', 'action': 'Avaliação em andamento.', 'fraction': index / len(pieces), 'detail': f'{index} de {len(pieces)} trechos concluídos · tempo restante indisponível'})
+            progress({'stage': 'review', 'action': 'Avaliação em andamento.', 'fraction': index / len(pieces), 'detail': f'{index} de {len(pieces)} trechos concluídos'})
     rank = {'APROVADA': 0, 'APROVADA_COM_RESSALVAS': 1, 'REPROVADA': 2}
     status = max((r['status'] for r in results), key=rank.get)
     if status == 'APROVADA' and metadata.get('confianca', {}).get('avisos'):

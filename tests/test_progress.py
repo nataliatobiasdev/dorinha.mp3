@@ -24,7 +24,7 @@ class ProgressTest(unittest.TestCase):
         tracker.begin_measurement()
         clock.now = 20
         tracker.emit('transcribe', 'Transcrevendo', fraction=0.5)
-        self.assertGreater(events[-1]['eta_seconds'], 0)
+        self.assertNotIn('eta_seconds', events[-1])   # sem estimativa de tempo restante
         tracker.skip('review', 'Revisão pulada')
         tracker.emit('document', 'Salvando')
         tracker.finish('Concluído')
@@ -33,19 +33,6 @@ class ProgressTest(unittest.TestCase):
         self.assertEqual(events[-1]['step_statuses']['cleanup'], 'pulado')
         self.assertEqual([e['percent'] for e in events], sorted(e['percent'] for e in events))
         self.assertTrue(all(e['total_steps'] == 7 for e in events))
-
-    def test_review_timing_is_unknown_until_observed(self):
-        events, clock = [], FakeClock()
-        tracker = ProgressTracker(events.append, review=True, clock=clock)
-        tracker.emit('transcribe', 'Preparando')
-        tracker.begin_measurement()
-        clock.now = 20
-        tracker.emit('transcribe', 'Transcrevendo', fraction=0.5)
-        self.assertIsNone(events[-1]['eta_seconds'])
-        tracker.emit('review', 'Revisando', fraction=0)
-        clock.now = 40
-        tracker.emit('review', 'Revisando', fraction=0.5)
-        self.assertGreater(events[-1]['eta_seconds'], 0)
 
     def test_error_identifies_exact_step(self):
         for index, (stage, label) in enumerate(STEPS, 1):

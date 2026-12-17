@@ -236,11 +236,4 @@ class ProgressView(QWidget):
     def _tick(self):
         if self._started is None:
             return
-        text = f"Decorrido: {friendly_duration(time.monotonic() - self._started)}"
-        e = self._last
-        if e and e.get("eta_seconds") is not None and time.monotonic() - self._last_at < 30:
-            remaining = max(0.0, e["eta_seconds"] - (time.monotonic() - self._last_at))
-            text += " · " + ("quase pronto" if remaining < 10 else f"~{friendly_duration(remaining)} restantes")
-        elif e and e.get("status") == "em_andamento":
-            text += " · calculando tempo restante"
-        self.clock.setText(text)
+        self.clock.setText(f"Decorrido: {friendly_duration(time.monotonic() - self._started)}")

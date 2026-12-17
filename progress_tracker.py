@@ -27,7 +27,6 @@ class ProgressTracker:
         self.current = 'extract'
         self.last_percent = 0.0
         self.stage_started = self.started
-        self.eta = None
         self.timing_path = None
         self.stage_seconds = {}
         self.metadata = {}
@@ -67,7 +66,7 @@ class ProgressTracker:
             self._record_stage(now)
             if self.states[self.current] == 'em_andamento':
                 self.states[self.current] = 'concluido'
-            self.current, self.stage_started, self.eta = stage, now, None
+            self.current, self.stage_started = stage, now
             self._save_timing('em_andamento', now)
         self.states[stage] = status
         total_weight = sum(self.weights.values()) or 1
@@ -79,17 +78,10 @@ class ProgressTracker:
             portion = 1.0
         raw = 100 * completed / total_weight
         self.last_percent = max(self.last_percent, min(99.0, raw))
-        self.eta = None
-        elapsed_stage = now - self.stage_started
-        # Sem histórico de rede ou de download, não é possível estimar o total de modo responsável.
-        if stage == 'transcribe' and not self.review and fraction is not None and 0.05 <= fraction < 1 and elapsed_stage >= 10:
-            self.eta = max(0.0, elapsed_stage * (1 - fraction) / fraction + 3)
-        if stage == 'review' and fraction is not None and 0 < fraction < 1 and elapsed_stage >= 1:
-            self.eta = max(0.0, elapsed_stage * (1 - fraction) / fraction + 3)
         index = next(i for i, (name, _) in enumerate(STEPS, 1) if name == stage)
         self.callback({'stage': stage, 'step_index': index, 'total_steps': len(STEPS),
                        'stage_label': STEPS[index - 1][1], 'detail_message': message,
-                       'percent': self.last_percent, 'eta_seconds': self.eta,
+                       'percent': self.last_percent,
                        'elapsed_seconds': max(0.0, now - self.started), 'status': status,
                        'step_statuses': dict(self.states)})
 
@@ -97,7 +89,7 @@ class ProgressTracker:
         self.emit(stage, message, status='pulado')
 
     def begin_measurement(self):
-        # Mantém o tempo de carregamento nos logs, mas não o usa para prever a transcrição.
+        # Separa o tempo de carregamento do modelo do tempo da transcrição nos logs.
         now = self.clock()
         self._record_stage(now)
         self.stage_started = now
@@ -110,7 +102,7 @@ class ProgressTracker:
         self.last_percent = 100.0
         self.callback({'stage': 'document', 'step_index': 7, 'total_steps': 7,
                        'stage_label': 'Documento final', 'detail_message': message,
-                       'percent': 100.0, 'eta_seconds': 0, 'elapsed_seconds': max(0, now - self.started),
+                       'percent': 100.0, 'elapsed_seconds': max(0, now - self.started),
                        'status': 'concluido', 'step_statuses': dict(self.states)})
 
     def fail(self):

@@ -381,13 +381,13 @@ def ui_test(out: str):
         win.show()
         win.begin({'file': 'palestra.mp4', 'model': 'medium', 'review': False})
         win.apply_event({'stage': 'transcribe', 'step_index': 5, 'total_steps': 7, 'stage_label': 'Transcrição',
-                         'detail_message': 'Transformando a fala em texto.', 'percent': 63, 'eta_seconds': 85,
+                         'detail_message': 'Transformando a fala em texto.', 'percent': 63,
                          'elapsed_seconds': 72, 'status': 'em_andamento',
                          'step_statuses': {'extract': 'concluido', 'transcribe': 'em_andamento', 'review': 'pulado'}})
         app.processEvents()
         assert win.progress.kicker.text().startswith('ETAPA 5 DE 7'), win.progress.kicker.text()
         assert win.progress.bar.value() == 630
-        assert 'restantes' in win.progress.clock.text(), win.progress.clock.text()
+        assert win.progress.clock.text().startswith('Decorrido'), win.progress.clock.text()
         win.confirm_close = lambda: True   # sem caixa de confirmação no teste automático
         win.close()
         Path(out).write_text('OK', encoding='utf-8')
