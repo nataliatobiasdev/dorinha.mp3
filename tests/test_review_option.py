@@ -29,11 +29,13 @@ class DocumentStub:
 class WhisperStub:
     def __init__(self, *args, **kwargs): pass
     def transcribe(self, *args, **kwargs):
+        if kwargs.get('vad_filter') is not True or kwargs.get('beam_size') != 5:
+            raise AssertionError('O reconhecimento deve preservar o VAD e os parâmetros de qualidade.')
         return iter([types.SimpleNamespace(text='Olá mundo.', start=0, end=1, avg_logprob=-0.2, no_speech_prob=0.1)]), None
 
 
 class ReviewTest(unittest.TestCase):
-    def run_case(self, review):
+    def run_case(self, review, local_stop=False):
         with tempfile.TemporaryDirectory() as tmp:
             source = Path(tmp) / 'video.mp4'
             source.write_bytes(b'video')
@@ -58,24 +60,67 @@ class ReviewTest(unittest.TestCase):
                  patch.object(pipeline.adaptive_audio, 'process', side_effect=process), \
                  patch.object(pipeline, 'WhisperModel', WhisperStub), \
                  patch.object(pipeline, 'Document', DocumentStub), \
+                 patch.object(pipeline.quality_gate, 'local_rejection', return_value='Trecho comprometido' if local_stop else None), \
                  patch.object(pipeline.quality_gate, 'normalize', return_value=assessment) as normalize:
                 events = []
                 job = app.run_job(str(source), tmp, '', 'small', events.append, review=review)
-                self.assertEqual(normalize.call_count, int(review))
+                self.assertEqual(normalize.call_count, int(review and not local_stop))
                 stages = [event['stage'] for event in events]
                 self.assertIn('extract', stages)
                 self.assertIn('analyze', stages)
                 self.assertIn('transcribe', stages)
                 self.assertEqual(events[-1]['percent'], 100)
-                self.assertEqual(events[-1]['step_statuses']['review'], 'concluido' if review else 'pulado')
+                self.assertEqual(events[-1]['step_statuses']['review'], 'concluido' if review and not local_stop else 'pulado')
                 self.assertTrue((job / 'audio_melhorado.wav').exists())
                 self.assertEqual((job / 'transcricao_original.txt').read_text(encoding='utf-8').strip(), 'Olá mundo.')
-                self.assertEqual((job / 'texto_normalizado.txt').exists(), review)
+                self.assertEqual((job / 'texto_normalizado.txt').exists(), review and not local_stop)
                 self.assertTrue((job / ('transcricao_e_avaliacao.docx' if review else 'transcricao.docx')).exists())
                 self.assertEqual(json.loads((job / 'demanda.json').read_text(encoding='utf-8'))['revisao_ia'], review)
+                self.assertEqual(json.loads((job / 'tempos_processamento.json').read_text(encoding='utf-8'))['status'], 'concluido')
+                if local_stop:
+                    self.assertEqual(json.loads((job / 'avaliacao_qualidade.json').read_text(encoding='utf-8'))['origem'], 'local')
 
     def test_without_review(self): self.run_case(False)
     def test_with_review(self): self.run_case(True)
+    def test_local_rejection_skips_network(self): self.run_case(True, local_stop=True)
+
+    def test_gpu_failure_restarts_on_cpu_without_losing_partial_text(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / 'video.mp4'
+            source.write_bytes(b'video')
+            def extract(ffmpeg, video, path):
+                with wave.open(str(path), 'wb') as audio:
+                    audio.setnchannels(1)
+                    audio.setsampwidth(2)
+                    audio.setframerate(16000)
+                    audio.writeframes(b'\0\0' * 16000)
+            def process(original, output, diagnostic, ffmpeg, progress, plan=None):
+                import shutil
+                progress({'stage': 'cleanup', 'action': 'Pulada', 'status': 'pulado'})
+                progress({'stage': 'volume', 'action': 'Pulado', 'status': 'pulado'})
+                shutil.copyfile(original, output)
+            class GPU:
+                def transcribe(self, *args, **kwargs):
+                    def segments():
+                        yield types.SimpleNamespace(text='Parcial.', start=0, end=0.5, avg_logprob=-0.2, no_speech_prob=0.1)
+                        raise RuntimeError('CUDA out of memory')
+                    return segments(), None
+            report = {'falhas': [], 'tratamentos': [], 'lufs_integrado': -18, 'fracao_clipping': 0, 'contraste_energia_db': None, 'flatness_janelas_baixas': None}
+            with patch.object(pipeline.imageio_ffmpeg, 'get_ffmpeg_exe', return_value='ffmpeg', create=True), \
+                 patch.object(pipeline.adaptive_audio, 'extract', side_effect=extract), \
+                 patch.object(pipeline.adaptive_audio, 'analyze', return_value=report), \
+                 patch.object(pipeline.adaptive_audio, 'analyze_samples', return_value={'amostras': [], 'comparacao': {}}), \
+                 patch.object(pipeline.adaptive_audio, 'treatment_plan', return_value={'cleanup': False, 'volume': False}), \
+                 patch.object(pipeline.adaptive_audio, 'process', side_effect=process), \
+                 patch.object(pipeline.model_runtime, 'get_model', side_effect=[(GPU(), 'cuda', False), (WhisperStub(), 'cpu', False)]), \
+                 patch.object(pipeline.model_runtime, 'disable_cuda'), \
+                 patch.object(pipeline, 'Document', DocumentStub):
+                events = []
+                job = app.run_job(str(source), tmp, '', 'small', events.append, review=False)
+            self.assertEqual((job / 'gpu_parcial_transcricao_original.txt').read_text(encoding='utf-8').strip(), 'Parcial.')
+            self.assertEqual((job / 'transcricao_original.txt').read_text(encoding='utf-8').strip(), 'Olá mundo.')
+            self.assertTrue(json.loads((job / 'tempos_processamento.json').read_text(encoding='utf-8'))['detalhes']['alternativa_gpu'])
+            self.assertEqual([e['percent'] for e in events], sorted(e['percent'] for e in events))
 
 
 if __name__ == '__main__':

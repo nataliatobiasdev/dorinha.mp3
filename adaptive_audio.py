@@ -19,11 +19,19 @@ def _run(command):
 
 
 def extract(ffmpeg, source, target):
-    _run([ffmpeg, '-nostdin', '-y', '-i', str(source), '-vn', '-ac', '1', '-ar', '16000',
-          '-c:a', 'pcm_s16le', str(target)])
+    log = _run([ffmpeg, '-nostdin', '-hide_banner', '-nostats', '-y', '-i', str(source), '-vn',
+                '-af', 'aformat=channel_layouts=mono:sample_rates=16000,ebur128=peak=true:framelog=verbose',
+                '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', str(target)])
+    return parse_lufs(log)
 
 
-def analyze(wav_path, ffmpeg):
+def parse_lufs(log):
+    matches = re.findall(r'I:\s*(-?\d+(?:\.\d+)?)\s*LUFS', log)
+    value = float(matches[-1]) if matches else None
+    return value if value is not None and math.isfinite(value) and value > -70 else None
+
+
+def analyze(wav_path, ffmpeg, integrated_lufs=None):
     """Usa janelas de 20 ms. SNR é aproximação, não uma medição de referência."""
     rms, flatness, clipped, count = [], [], 0, 0
     with wave.open(str(wav_path), 'rb') as audio:
@@ -52,12 +60,12 @@ def analyze(wav_path, ffmpeg):
     # Não se apresenta SNR se não houver contraste suficiente entre janelas.
     snr = float(20 * np.log10((p90 + 1e-9) / (p10 + 1e-9))) if p90 > 0.001 and p10 > 0.0001 else None
     clip_ratio = clipped / count
-    log = _run([ffmpeg, '-nostdin', '-hide_banner', '-nostats', '-i', str(wav_path),
-                '-filter_complex', 'ebur128=peak=true', '-f', 'null', '-'])
-    matches = re.findall(r'I:\s*(-?\d+(?:\.\d+)?)\s*LUFS', log)
-    lufs = float(matches[-1]) if matches else None
-    if lufs is not None and (not math.isfinite(lufs) or lufs <= -70):
-        lufs = None
+    if integrated_lufs is None:
+        log = _run([ffmpeg, '-nostdin', '-hide_banner', '-nostats', '-i', str(wav_path),
+                    '-filter_complex', 'ebur128=peak=true:framelog=verbose', '-f', 'null', '-'])
+        lufs = parse_lufs(log)
+    else:
+        lufs = integrated_lufs
     faults = []
     if clip_ratio >= 0.001:
         faults.append('Possível clipping: pelo menos 0,1% das amostras junto ao limite digital.')
@@ -139,7 +147,9 @@ def process(source, output, diagnostic, ffmpeg, progress, plan=None):
         if noise:
             progress({'stage': 'cleanup', 'action': 'Reduzindo ruído de fundo.', 'fraction': 0})
             import noisereduce as nr
-            with wave.open(str(source), 'rb') as reader, wave.open(str(intermediate), 'wb') as writer:
+            # Se não haverá ajuste de volume, escreve diretamente a faixa final.
+            noise_output = intermediate if low else Path(output)
+            with wave.open(str(source), 'rb') as reader, wave.open(str(noise_output), 'wb') as writer:
                 writer.setparams(reader.getparams())
                 total = reader.getnframes()
                 while True:
@@ -159,7 +169,7 @@ def process(source, output, diagnostic, ffmpeg, progress, plan=None):
                         continue
                     writer.writeframes((np.clip(cleaned, -1, 0.999969) * 32768).astype('<i2').tobytes())
                     progress({'stage': 'cleanup', 'action': 'Reduzindo ruído de fundo.', 'fraction': reader.tell() / total if total else None})
-            current = intermediate
+            current = noise_output
             diagnostic['tratamentos'].append('Redução de ruído local noisereduce, intensidade moderada, em blocos de 20 s.')
         else:
             progress({'stage': 'cleanup', 'action': 'Limpeza não necessária ou sem dados suficientes; etapa pulada.', 'status': 'pulado'})
@@ -171,14 +181,27 @@ def process(source, output, diagnostic, ffmpeg, progress, plan=None):
             diagnostic['tratamentos'].append('Compressão leve e loudnorm com alvo -16 LUFS.')
         else:
             progress({'stage': 'volume', 'action': 'Ajuste de volume não necessário ou não recomendado; etapa pulada.', 'status': 'pulado'})
-            shutil.copyfile(current, output)
+            if current != Path(output):
+                shutil.copyfile(current, output)
             if clipped and plan['low']:
                 diagnostic['tratamentos'].append('Normalização de ganho omitida devido ao possível clipping.')
         if not diagnostic['tratamentos']:
             diagnostic['tratamentos'].append('Nenhum filtro: mantido áudio extraído sem alterações adicionais.')
+    except Exception:
+        # A pasta é nova para esta demanda; uma saída interrompida não deve
+        # parecer uma faixa completa. A extração original continua disponível.
+        if noise and not low and Path(output).exists():
+            try:
+                Path(output).unlink()
+            except OSError:
+                diagnostic['limitacoes'].append('Não foi possível remover a saída incompleta de áudio.')
+        raise
     finally:
         if intermediate.exists():
-            intermediate.unlink()
+            try:
+                intermediate.unlink()
+            except OSError:
+                diagnostic['limitacoes'].append('Não foi possível remover o arquivo temporário de áudio.')
 
 
 def write_json(path, data):

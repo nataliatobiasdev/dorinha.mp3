@@ -39,34 +39,47 @@ def local_flags(text, segments):
             'interpretacao': 'avg_logprob e no_speech_prob são indicadores do modelo, não probabilidades calibradas de exatidão.'}
 
 
+def local_rejection(text, segments):
+    """Interrompe a revisão remota apenas com indícios extremos, nunca por alerta isolado."""
+    if not text.strip():
+        return 'Nenhuma fala foi reconhecida.'
+    if re.search(r'\b([\wÀ-ÿ]+)(?:\s+\1){11,}\b', text, flags=re.IGNORECASE):
+        return 'Uma palavra se repete pelo menos 12 vezes seguidas; confira a gravação.'
+    values = [s['avg_logprob'] for s in segments if isinstance(s.get('avg_logprob'), (int, float)) and math.isfinite(s['avg_logprob'])]
+    if len(values) >= 3 and sum(values) / len(values) < -2.5 and sum(x < -2.0 for x in values) / len(values) >= 0.8:
+        return 'A confiança do reconhecimento foi extremamente baixa na maior parte dos trechos; confira o áudio.'
+    return None
+
+
 def normalize(text, key, progress, metadata):
     pieces, results = list(chunks(text)), []
-    for index, piece in enumerate(pieces, 1):
-        progress({'stage': 'review', 'action': f'Avaliando trecho {index} de {len(pieces)} com DeepSeek.', 'fraction': (index - 1) / len(pieces), 'detail': f'{index - 1} de {len(pieces)} trechos concluídos · tempo restante indisponível'})
-        response = requests.post('https://api.deepseek.com/chat/completions',
-            headers={'Authorization': f'Bearer {key}'},
-            json={'model': 'deepseek-chat', 'temperature': 0.1, 'max_tokens': 8192,
-                  'response_format': {'type': 'json_object'},
-                  'messages': [{'role': 'system', 'content': SYSTEM_PROMPT},
-                               {'role': 'user', 'content': json.dumps({'metadados_tecnicos': metadata,
-                                                                        'transcricao': piece}, ensure_ascii=False)}]}, timeout=(15, 300))
-        response.raise_for_status()
-        choice = response.json()['choices'][0]
-        if choice.get('finish_reason') != 'stop':
-            raise ValueError('A avaliação retornou incompleta. A transcrição original foi preservada.')
-        try:
-            result = json.loads(choice['message']['content'])
-            status, score = result['status'], result['score_coesao']
-            if (status not in VALID_STATUS or isinstance(score, bool) or not isinstance(score, (int, float))
-                or not math.isfinite(score) or not 0 <= score <= 10
-                or not isinstance(result['diagnostico_ia'], str) or not result['diagnostico_ia'].strip()
-                or not isinstance(result['texto_normalizado'], str) or not result['texto_normalizado'].strip()
-                or not (result['alerta_documento'] is None or isinstance(result['alerta_documento'], str))):
-                raise ValueError('campos inválidos')
-        except (KeyError, TypeError, ValueError) as exc:
-            raise ValueError('A avaliação da IA retornou JSON inválido. A transcrição original foi preservada.') from exc
-        results.append(result)
-        progress({'stage': 'review', 'action': 'Avaliação em andamento.', 'fraction': index / len(pieces), 'detail': f'{index} de {len(pieces)} trechos concluídos · tempo restante indisponível'})
+    with requests.Session() as session:
+        for index, piece in enumerate(pieces, 1):
+            progress({'stage': 'review', 'action': f'Avaliando trecho {index} de {len(pieces)} com DeepSeek.', 'fraction': (index - 1) / len(pieces), 'detail': f'{index - 1} de {len(pieces)} trechos concluídos · tempo restante indisponível'})
+            response = session.post('https://api.deepseek.com/chat/completions',
+                headers={'Authorization': f'Bearer {key}'},
+                json={'model': 'deepseek-chat', 'temperature': 0.1, 'max_tokens': 8192,
+                      'response_format': {'type': 'json_object'},
+                      'messages': [{'role': 'system', 'content': SYSTEM_PROMPT},
+                                   {'role': 'user', 'content': json.dumps({'metadados_tecnicos': metadata,
+                                                                            'transcricao': piece}, ensure_ascii=False, separators=(',', ':'))}]}, timeout=(10, 120))
+            response.raise_for_status()
+            choice = response.json()['choices'][0]
+            if choice.get('finish_reason') != 'stop':
+                raise ValueError('A avaliação retornou incompleta. A transcrição original foi preservada.')
+            try:
+                result = json.loads(choice['message']['content'])
+                status, score = result['status'], result['score_coesao']
+                if (status not in VALID_STATUS or isinstance(score, bool) or not isinstance(score, (int, float))
+                    or not math.isfinite(score) or not 0 <= score <= 10
+                    or not isinstance(result['diagnostico_ia'], str) or not result['diagnostico_ia'].strip()
+                    or not isinstance(result['texto_normalizado'], str) or not result['texto_normalizado'].strip()
+                    or not (result['alerta_documento'] is None or isinstance(result['alerta_documento'], str))):
+                    raise ValueError('campos inválidos')
+            except (KeyError, TypeError, ValueError) as exc:
+                raise ValueError('A avaliação da IA retornou JSON inválido. A transcrição original foi preservada.') from exc
+            results.append(result)
+            progress({'stage': 'review', 'action': 'Avaliação em andamento.', 'fraction': index / len(pieces), 'detail': f'{index} de {len(pieces)} trechos concluídos · tempo restante indisponível'})
     rank = {'APROVADA': 0, 'APROVADA_COM_RESSALVAS': 1, 'REPROVADA': 2}
     status = max((r['status'] for r in results), key=rank.get)
     if status == 'APROVADA' and metadata.get('confianca', {}).get('avisos'):

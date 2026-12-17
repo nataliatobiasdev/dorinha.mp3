@@ -1,4 +1,7 @@
 import unittest
+import json
+import tempfile
+from pathlib import Path
 
 from progress_tracker import ProgressTracker, STEPS
 
@@ -54,6 +57,30 @@ class ProgressTest(unittest.TestCase):
                 self.assertEqual(events[-1]['status'], 'falhou')
                 self.assertEqual(events[-1]['step_index'], index)
                 self.assertEqual(events[-1]['stage_label'], label)
+
+    def test_timings_record_each_stage_and_final_status(self):
+        with tempfile.TemporaryDirectory() as folder:
+            clock = FakeClock()
+            tracker = ProgressTracker(lambda _: None, review=False, clock=clock)
+            path = Path(folder) / 'tempos.json'
+            tracker.attach_timing(path)
+            tracker.emit('extract', 'Extraindo')
+            clock.now = 4
+            tracker.emit('analyze', 'Analisando')
+            clock.now = 7
+            tracker.emit('transcribe', 'Preparando')
+            clock.now = 10
+            tracker.begin_measurement()
+            clock.now = 20
+            tracker.emit('document', 'Salvando')
+            clock.now = 22
+            tracker.finish('Pronto')
+            data = json.loads(path.read_text(encoding='utf-8'))
+            self.assertEqual(data['status'], 'concluido')
+            self.assertEqual(data['etapas_segundos']['extract'], 4)
+            self.assertEqual(data['etapas_segundos']['analyze'], 3)
+            self.assertEqual(data['etapas_segundos']['transcribe'], 13)
+            self.assertEqual(data['duracao_total_segundos'], 22)
 
 
 if __name__ == '__main__':
