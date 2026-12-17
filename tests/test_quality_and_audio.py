@@ -1,0 +1,108 @@
+import json
+import sys
+import tempfile
+import types
+import unittest
+import wave
+from pathlib import Path
+from unittest.mock import patch
+
+import numpy as np
+import adaptive_audio
+try:
+    import requests
+except ImportError:
+    sys.modules['requests'] = types.ModuleType('requests')
+import quality_gate
+
+
+class AudioTest(unittest.TestCase):
+    def test_disagreement_does_not_filter_whole_recording(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source, out = Path(folder) / 'source.wav', Path(folder) / 'output.wav'
+            source.write_bytes(b'original')
+            report = {'falhas': ['Possível ruído de fundo', 'Volume integrado abaixo de -20 LUFS.'],
+                      'tratamentos': [], 'limitacoes': [], 'lufs_integrado': -25,
+                      'analise_amostras': {'janelas_se_sobrepoem': False,
+                          'comparacao': {'volume': 'divergem', 'ruido': 'divergem', 'clipping': 'concordam'},
+                          'amostras': [{'lufs_integrado': -25, 'falhas': ['Possível ruído']},
+                                       {'lufs_integrado': -18, 'falhas': []},
+                                       {'lufs_integrado': -25, 'falhas': ['Possível ruído']}]}}
+            with patch.object(adaptive_audio, '_run') as command:
+                adaptive_audio.process(source, out, report, 'ffmpeg', lambda _: None)
+                command.assert_not_called()
+            self.assertEqual(out.read_bytes(), b'original')
+            self.assertTrue(any('divergem' in item for item in report['limitacoes']))
+
+    def test_samples_compare_different_sections(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / 'source.wav'
+            with wave.open(str(source), 'wb') as writer:
+                writer.setnchannels(1)
+                writer.setsampwidth(2)
+                writer.setframerate(16000)
+                writer.writeframes(b'\0\0' * 16000 * 60)
+            def analyze(path, ffmpeg):
+                middle = Path(path).stem == 'meio'
+                return {'lufs_integrado': -25 if middle else -16, 'fracao_clipping': 0,
+                        'contraste_energia_db': 8 if middle else 20,
+                        'falhas': ['Possível ruído de fundo'] if middle else []}
+            with patch.object(adaptive_audio, 'analyze', side_effect=analyze):
+                report = adaptive_audio.analyze_samples(source, 'ffmpeg', Path(folder) / 'amostras')
+            self.assertEqual([x['inicio_segundos'] for x in report['amostras']], [0, 25, 50])
+            self.assertEqual(report['comparacao']['volume'], 'divergem')
+            self.assertEqual(report['comparacao']['ruido'], 'divergem')
+            self.assertFalse(report['janelas_se_sobrepoem'])
+
+    def test_low_clipped_audio_is_not_amplified(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source, out = Path(folder) / 'source.wav', Path(folder) / 'out.wav'
+            data = np.zeros(32000, dtype='<i2')
+            data[:16000:100] = 32767
+            with wave.open(str(source), 'wb') as writer:
+                writer.setnchannels(1)
+                writer.setsampwidth(2)
+                writer.setframerate(16000)
+                writer.writeframes(data.tobytes())
+            with patch.object(adaptive_audio, '_run', return_value='I: -25.0 LUFS'):
+                report = adaptive_audio.analyze(source, 'ffmpeg')
+            self.assertGreater(report['fracao_clipping'], 0.001)
+            self.assertEqual(report['lufs_integrado'], -25)
+            with patch.object(adaptive_audio, '_run') as run:
+                adaptive_audio.process(source, out, report, 'ffmpeg', lambda _: None)
+                run.assert_not_called()
+            self.assertEqual(source.read_bytes(), out.read_bytes())
+            self.assertTrue(any('omitida' in x for x in report['tratamentos']))
+
+
+class GateTest(unittest.TestCase):
+    def response(self, result):
+        class Response:
+            def raise_for_status(self): pass
+            def json(self):
+                return {'choices': [{'finish_reason': 'stop', 'message': {'content': json.dumps(result)}}]}
+        return Response()
+
+    def test_rejected_does_not_use_generated_text(self):
+        result = {'status': 'REPROVADA', 'score_coesao': 2, 'diagnostico_ia': 'Trecho incoerente.',
+                  'alerta_documento': 'Confira o áudio.', 'texto_normalizado': 'texto inventado'}
+        with patch.object(quality_gate.requests, 'post', return_value=self.response(result), create=True) as post:
+            out = quality_gate.normalize('texto original', 'chave-ficticia', lambda _: None, {'falhas_audio': []})
+        self.assertEqual(out['texto_normalizado'], 'texto original')
+        self.assertEqual(post.call_args.kwargs['json']['response_format'], {'type': 'json_object'})
+        self.assertEqual(post.call_args.kwargs['json']['temperature'], 0.1)
+
+    def test_malformed_or_incomplete_response_fails(self):
+        with patch.object(quality_gate.requests, 'post', return_value=self.response({'status': 'APROVADA'}), create=True):
+            with self.assertRaises(ValueError):
+                quality_gate.normalize('original', 'chave-ficticia', lambda _: None, {})
+
+    def test_local_suspicion_downgrades_approval(self):
+        result = {'status': 'APROVADA', 'score_coesao': 9, 'diagnostico_ia': 'Coeso.',
+                  'alerta_documento': None, 'texto_normalizado': 'Texto.'}
+        flags = quality_gate.local_flags('não não não não', [{'avg_logprob': -1.5}])
+        self.assertEqual(len(flags['avisos']), 2)
+        with patch.object(quality_gate.requests, 'post', return_value=self.response(result), create=True):
+            out = quality_gate.normalize('não não não não', 'chave-ficticia', lambda _: None, {'confianca': flags})
+        self.assertEqual(out['status'], 'APROVADA_COM_RESSALVAS')
+

@@ -20,8 +20,10 @@ if len(sys.argv) == 3 and sys.argv[1] == '--self-test':
         import imageio_ffmpeg as ffmpeg
         import requests as _requests
         import docx as _docx
+        import noisereduce as _noisereduce
         from faster_whisper import WhisperModel as _WhisperModel
         assert np.array([1, 2]).sum() == 3
+        assert len(_noisereduce.reduce_noise(y=np.zeros(16000, dtype=np.float32), sr=16000, stationary=False)) == 16000
         result = subprocess.run([ffmpeg.get_ffmpeg_exe(), '-version'], capture_output=True,
                                 creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0), timeout=30)
         if result.returncode:
@@ -39,120 +41,7 @@ from docx import Document
 from faster_whisper import WhisperModel
 
 
-PROMPT = ("Você revisa transcrições de palestras em português. Corrija gramática, pontuação, "
-          "coesão, siglas e nomes próprios somente quando houver evidência no texto. Preserve "
-          "todo o conteúdo e significado, sem resumir nem inventar informações. Mantenha "
-          "incertezas e trechos incompreensíveis. Retorne apenas o texto revisado.")
-
-
-def chunks(text, limit=5000):
-    """Divide sem perder caracteres, inclusive em transcrições sem pontuação."""
-    while len(text) > limit:
-        cut = text.rfind(' ', 0, limit + 1)
-        if cut < limit // 2:
-            cut = limit
-        yield text[:cut]
-        text = text[cut:]
-    if text:
-        yield text
-
-
-def normalize(text, key, progress):
-    pieces = list(chunks(text))
-    output = []
-    for index, piece in enumerate(pieces, 1):
-        progress({'stage': 'review', 'action': f'Revisando trecho {index} de {len(pieces)} com DeepSeek.', 'fraction': (index - 1) / len(pieces), 'detail': f'{index - 1} de {len(pieces)} trechos concluídos · tempo restante indisponível'})
-        response = requests.post('https://api.deepseek.com/chat/completions',
-            headers={'Authorization': f'Bearer {key}'},
-            json={'model': 'deepseek-chat', 'temperature': 0.2, 'max_tokens': 8192,
-                  'messages': [{'role': 'system', 'content': PROMPT},
-                               {'role': 'user', 'content': piece}]}, timeout=(15, 300))
-        response.raise_for_status()
-        choice = response.json()['choices'][0]
-        if choice.get('finish_reason') != 'stop' or not choice['message'].get('content', '').strip():
-            raise ValueError('A revisão retornou incompleta ou vazia. A transcrição original foi preservada.')
-        output.append(choice['message']['content'].strip())
-        progress({'stage': 'review', 'action': 'Revisão em andamento.', 'fraction': index / len(pieces), 'detail': f'{index} de {len(pieces)} trechos concluídos · tempo restante indisponível'})
-    return '\n\n'.join(output)
-
-
-def run_job(video, folder, key, model, progress, job_created=None, review=True):
-    destination = Path(folder)
-    # Cada execução recebe sua própria pasta para não sobrescrever resultados anteriores.
-    job = Path(tempfile.mkdtemp(prefix=Path(video).stem + '_', dir=destination))
-    (job / 'demanda.json').write_text(json.dumps({'video_original': str(Path(video).resolve()), 'revisao_ia': review},
-                                                   ensure_ascii=False, indent=2), encoding='utf-8')
-    if job_created:
-        job_created(job)
-    raw_path = job / 'transcricao_original.txt'
-    progress({'stage': 'prepare', 'action': 'Extraindo e melhorando o áudio.', 'fraction': None, 'detail': 'Tempo restante ainda indisponível.'})
-    # O áudio faz parte da demanda e permanece disponível para auditoria.
-    with tempfile.TemporaryDirectory(prefix='dorinha_audio_', dir=job) as temp:
-        wav = str(Path(temp) / 'audio.wav')
-        command = [imageio_ffmpeg.get_ffmpeg_exe(), '-nostdin', '-y', '-i', video,
-                   '-vn', '-af', 'highpass=f=80,lowpass=f=7500,afftdn=nf=-25,loudnorm',
-                   '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wav]
-        result = subprocess.run(command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
-                                creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
-        if result.returncode:
-            raise RuntimeError('Não foi possível extrair o áudio. Verifique se o arquivo contém áudio válido.')
-        audio_path = job / 'audio_melhorado.wav'
-        os.replace(wav, audio_path)
-        progress({'stage': 'model', 'action': 'Carregando o modelo local. No primeiro uso, ele será baixado.', 'fraction': None, 'detail': 'Tempo restante ainda indisponível.'})
-        whisper = WhisperModel(model, device='cpu', compute_type='int8')
-        with wave.open(str(audio_path), 'rb') as source_audio:
-            duration = source_audio.getnframes() / source_audio.getframerate()
-        transcribe_start = time.monotonic()
-        progress({'stage': 'transcribe', 'action': 'Transcrevendo no computador.', 'fraction': 0, 'detail': 'Estimando o tempo da transcrição…'})
-        segments, _ = whisper.transcribe(str(audio_path), language='pt', beam_size=5, vad_filter=True,
-                                        condition_on_previous_text=False)
-        # Grava incrementalmente: se a transcrição falhar, os trechos já processados permanecem.
-        with raw_path.open('w', encoding='utf-8') as out:
-            for segment in segments:
-                out.write(segment.text.strip() + '\n')
-                out.flush()
-                fraction = min(max(segment.end / duration, 0), 1) if duration else None
-                detail = f'{format_time(segment.end)} de {format_time(duration)} de áudio'
-                elapsed = time.monotonic() - transcribe_start
-                if fraction and fraction >= 0.05 and elapsed >= 10:
-                    remaining = elapsed * (1 - fraction) / fraction
-                    detail += f' · cerca de {format_remaining(remaining)} para terminar esta etapa'
-                else:
-                    detail += ' · calculando tempo restante'
-                progress({'stage': 'transcribe', 'action': 'Transcrevendo no computador.', 'fraction': fraction, 'detail': detail})
-    text = raw_path.read_text(encoding='utf-8').strip()
-    if not text:
-        raise ValueError('Nenhuma fala foi reconhecida. Confira o áudio e tente outro modelo.')
-    revised = None
-    if review:
-        revised = normalize(text, key, progress)
-        (job / 'texto_normalizado.txt').write_text(revised, encoding='utf-8')
-    progress({'stage': 'save', 'action': 'Salvando os arquivos da demanda.', 'fraction': None, 'detail': 'Preparando o documento.'})
-    doc = Document()
-    doc.add_heading('Transcrição da palestra', 0)
-    doc.add_paragraph('Arquivo: ' + Path(video).name)
-    doc.add_heading('Transcrição original', level=1)
-    for paragraph in text.splitlines():
-        doc.add_paragraph(paragraph)
-    if revised is not None:
-        doc.add_page_break()
-        doc.add_heading('Texto normalizado', level=1)
-        for paragraph in revised.split('\n'):
-            if paragraph.strip():
-                doc.add_paragraph(paragraph)
-    doc.save(job / ('transcricao_e_texto_normalizado.docx' if review else 'transcricao.docx'))
-    return job
-
-
-def format_time(seconds):
-    seconds = max(0, int(seconds))
-    h, remainder = divmod(seconds, 3600)
-    m, s = divmod(remainder, 60)
-    return f'{h}:{m:02d}:{s:02d}' if h else f'{m}:{s:02d}'
-
-
-def format_remaining(seconds):
-    return f'{max(1, round(seconds / 60))} min' if seconds >= 60 else 'menos de 1 min'
+from pipeline import run_job
 
 
 class App(tk.Tk):
@@ -330,7 +219,7 @@ class App(tk.Tk):
         name = filedialog.askdirectory(title='Selecione a pasta da demanda')
         if name:
             path = Path(name)
-            known = ('audio_melhorado.wav', 'transcricao_original.txt', 'texto_normalizado.txt', 'transcricao_e_texto_normalizado.docx', 'transcricao.docx')
+            known = ('audio_original.wav', 'audio_melhorado.wav', 'transcricao_original.txt', 'texto_normalizado.txt', 'transcricao_e_texto_normalizado.docx', 'transcricao.docx')
             if not any((path / item).is_file() for item in known):
                 messagebox.showerror('Pasta inválida', 'Selecione uma pasta de demanda criada pelo Dorinha.')
                 return
@@ -351,17 +240,22 @@ class App(tk.Tk):
         root = self.tree.insert('', 'end', text=title, open=True)
         self.files_hint.config(text=title)
         self.tree_paths[root] = self.current_job
-        files = [('audio_melhorado.wav', 'Áudio melhorado'), ('transcricao_original.txt', 'Transcrição original')]
+        files = [('audio_original.wav', 'Áudio extraído'), ('audio_melhorado.wav', 'Áudio tratado'),
+                 ('amostras', 'Amostras: início, meio e fim'),
+                 ('diagnostico_audio.json', 'Diagnóstico do áudio'), ('transcricao_original.txt', 'Transcrição original'),
+                 ('segmentos.jsonl', 'Confiança por segmento'), ('confianca_transcricao.json', 'Indicadores da transcrição'),
+                 ('transcricao.docx', 'Documento da transcrição')]
         if review:
-            files.extend([('texto_normalizado.txt', 'Texto normalizado'),
-                          ('transcricao_e_texto_normalizado.docx', 'Documento reunido')])
-        else:
-            files.append(('transcricao.docx', 'Documento da transcrição'))
+            files.extend([('avaliacao_qualidade.json', 'Avaliação da IA'), ('texto_normalizado.txt', 'Texto normalizado'),
+                          ('transcricao_e_avaliacao.docx', 'Documento com avaliação')])
+            # Demandas criadas por versões anteriores continuam acessíveis.
+            if (self.current_job / 'transcricao_e_texto_normalizado.docx').is_file():
+                files.append(('transcricao_e_texto_normalizado.docx', 'Documento reunido anterior'))
         for name, label in files:
             target = self.current_job / name
-            suffix = '' if target.is_file() else ' — ainda não gerado'
+            suffix = '' if target.exists() else ' — ainda não gerado'
             item = self.tree.insert(root, 'end', text=f'{label}: {name}{suffix}')
-            if target.is_file():
+            if target.exists():
                 self.tree_paths[item] = target
 
     def open_selected(self, event=None):
@@ -426,7 +320,14 @@ class App(tk.Tk):
                         self.show_job(value)
                         self.bar.config(value=100)
                         self.stage_label.config(text='Preparar ✓  ·  Transcrever ✓  ·  ' + ('Revisar ✓' if self.active_review else 'Revisão pulada') + '  ·  Salvar ✓')
-                        self.status.config(text='Transcrição concluída.', fg='#2d2544')
+                        assessment_file = Path(value) / 'avaliacao_qualidade.json'
+                        assessment = json.loads(assessment_file.read_text(encoding='utf-8')) if assessment_file.is_file() else None
+                        if assessment and assessment['status'] == 'REPROVADA':
+                            self.status.config(text='Transcrição potencialmente comprometida. Confira o áudio.', fg='#c9306b')
+                        elif assessment and assessment['status'] == 'APROVADA_COM_RESSALVAS':
+                            self.status.config(text='Transcrição concluída com ressalvas. Confira o documento.', fg='#c9306b')
+                        else:
+                            self.status.config(text='Transcrição concluída.', fg='#2d2544')
                         self.progress_detail.config(text='Arquivos salvos em: ' + value)
                         messagebox.showinfo('Concluído', 'Arquivos salvos em:\n' + value)
                     else:

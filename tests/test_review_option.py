@@ -16,6 +16,7 @@ sys.modules['docx'].Document = object
 spec = importlib.util.spec_from_file_location('dorinha_app', Path(__file__).resolve().parents[1] / 'app.py')
 app = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(app)
+import pipeline
 
 
 class DocumentStub:
@@ -28,7 +29,7 @@ class DocumentStub:
 class WhisperStub:
     def __init__(self, *args, **kwargs): pass
     def transcribe(self, *args, **kwargs):
-        return iter([types.SimpleNamespace(text='Olá mundo.', end=1)]), None
+        return iter([types.SimpleNamespace(text='Olá mundo.', start=0, end=1, avg_logprob=-0.2, no_speech_prob=0.1)]), None
 
 
 class ReviewTest(unittest.TestCase):
@@ -36,27 +37,34 @@ class ReviewTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             source = Path(tmp) / 'video.mp4'
             source.write_bytes(b'video')
-            def ffmpeg(command, **kwargs):
-                with wave.open(command[-1], 'wb') as audio:
+            def extract(ffmpeg, video, path):
+                with wave.open(str(path), 'wb') as audio:
                     audio.setnchannels(1)
                     audio.setsampwidth(2)
                     audio.setframerate(16000)
                     audio.writeframes(b'\0\0' * 16000)
-                return types.SimpleNamespace(returncode=0)
-            with patch.object(app.imageio_ffmpeg, 'get_ffmpeg_exe', return_value='ffmpeg', create=True), \
-                 patch.object(app.subprocess, 'run', side_effect=ffmpeg), \
-                 patch.object(app, 'WhisperModel', WhisperStub), \
-                 patch.object(app, 'Document', DocumentStub), \
-                 patch.object(app, 'normalize', return_value='Olá, mundo.') as normalize:
+            def process(original, output, diagnostic, ffmpeg, progress):
+                import shutil
+                shutil.copyfile(original, output)
+            diagnostic = {'falhas': [], 'tratamentos': [], 'lufs_integrado': -18, 'fracao_clipping': 0, 'contraste_energia_db': None}
+            assessment = {'status': 'APROVADA', 'texto_normalizado': 'Olá, mundo.', 'alerta_documento': None}
+            with patch.object(pipeline.imageio_ffmpeg, 'get_ffmpeg_exe', return_value='ffmpeg', create=True), \
+                 patch.object(pipeline.adaptive_audio, 'extract', side_effect=extract), \
+                 patch.object(pipeline.adaptive_audio, 'analyze', return_value=diagnostic), \
+                 patch.object(pipeline.adaptive_audio, 'analyze_samples', return_value={'amostras': [], 'comparacao': {}}), \
+                 patch.object(pipeline.adaptive_audio, 'process', side_effect=process), \
+                 patch.object(pipeline, 'WhisperModel', WhisperStub), \
+                 patch.object(pipeline, 'Document', DocumentStub), \
+                 patch.object(pipeline.quality_gate, 'normalize', return_value=assessment) as normalize:
                 events = []
                 job = app.run_job(str(source), tmp, '', 'small', events.append, review=review)
                 self.assertEqual(normalize.call_count, int(review))
-                self.assertEqual([event['stage'] for event in events], ['prepare', 'model', 'transcribe', 'transcribe', 'save'])
+                self.assertEqual([event['stage'] for event in events], ['prepare', 'prepare', 'prepare', 'model', 'transcribe', 'transcribe', 'save'])
                 self.assertEqual(events[-2]['fraction'], 1)
                 self.assertTrue((job / 'audio_melhorado.wav').exists())
                 self.assertEqual((job / 'transcricao_original.txt').read_text(encoding='utf-8').strip(), 'Olá mundo.')
                 self.assertEqual((job / 'texto_normalizado.txt').exists(), review)
-                self.assertTrue((job / ('transcricao_e_texto_normalizado.docx' if review else 'transcricao.docx')).exists())
+                self.assertTrue((job / ('transcricao_e_avaliacao.docx' if review else 'transcricao.docx')).exists())
                 self.assertEqual(json.loads((job / 'demanda.json').read_text(encoding='utf-8'))['revisao_ia'], review)
 
     def test_without_review(self): self.run_case(False)
