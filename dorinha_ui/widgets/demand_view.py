@@ -12,7 +12,9 @@ from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QLabel, QPushBu
 from .. import tokens as T
 from ..demand import QUALITY, Demand, DemandFile, human_size
 from ..theme import set_prop
+from .. import metrics
 from .buttons import PrimaryButton, glass_button
+from .dashboard import Dashboard
 from .feedback import chip
 
 # extension (or "dir") → (icon background token, stroke token, svg body)
@@ -107,6 +109,7 @@ class DemandView(QWidget):
         self.title.setWordWrap(True)
         self.folder = QLabel()
         self.folder.setProperty("role", "hint")
+        self.folder.setWordWrap(True)
         titles.addWidget(self.kicker)
         titles.addWidget(self.title)
         titles.addWidget(self.folder)
@@ -193,6 +196,12 @@ class DemandView(QWidget):
         for i, f in enumerate(main):
             grid.addWidget(FileTile(f), i // 2, i % 2)
         self.body.addLayout(grid)
+        stats = metrics.load(d.folder)
+        self.dashboard = None
+        if stats.finished:
+            self._section("Resumo da missão")
+            self.dashboard = Dashboard(stats)
+            self.body.addWidget(self.dashboard)
         if tech:
             self.toggle_tech = QPushButton(f"Detalhes técnicos ({sum(f.exists for f in tech)})")
             self.toggle_tech.setProperty("variant", "link")
