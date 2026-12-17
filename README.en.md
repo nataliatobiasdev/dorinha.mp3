@@ -6,15 +6,15 @@ Dorinha is a free Windows app that turns videos and audio recordings of lectures
 
 > Dorinha is made for **Portuguese-language recordings**: transcription is set to Portuguese, and the interface is in Brazilian Portuguese.
 
+![Dorinha blinking and changing expression during transcription](docs/screens/dorinha.gif)
+
+[**Download for Windows**](https://github.com/nataliatobiasdev/dorinha.mp3/releases/latest/download/Dorinha-Instalador.exe) · [How to use](#how-to-use) · [AI review](#ai-review-area-optional)
+
 ## What’s new in 0.4.1
 
-Dorinha has a new look, with green eyes, tiny paws and sound-wave whiskers. The app icon, sidebar, progress screen, results and update dialog now share the same artwork.
-
-Confirmation dialogs for closing, stopping, deleting and sending text for review use dark text on a light background, even in Windows dark mode. Press **Esc** to cancel.
-
-During transcription, Dorinha blinks, perks up her ears and gradually changes expression. The waves beside her are decorative. The progress bar and percentage track the actual job. The summary now appears above the files and highlights passages that need a second listen.
-
-![Transcription summary with passages to check](docs/screens/5-demanda-ressalvas.png)
+- **A new look for Dorinha.** She has green eyes, tiny paws and sound-wave whiskers. She blinks, perks up her ears and changes expression smoothly.
+- **Clearer confirmations.** Dialogs for closing, stopping, deleting and sending text for review use dark text on a light background, even in Windows dark mode. Press **Esc** to cancel.
+- **Summary above the files.** See the duration, word count and any warnings as soon as you open a transcript.
 
 ## Download
 
@@ -40,6 +40,8 @@ Since version 0.4.0, Dorinha checks GitHub for updates. You choose when to insta
 If you are on 0.3.3 or earlier, install the latest version once from the link above. From then on, use the button.
 
 ## How to use
+
+![New transcription before selecting a file](docs/screens/1-nova-vazia.png)
 
 1. **Drag the video or audio file** onto the drop area ("Arraste um vídeo ou áudio aqui"), or click it to choose the file. It accepts MP4, MKV, MOV, AVI, WEBM, MP3, M4A, WAV, FLAC, OGG, AAC, WMA and OPUS. If the file is on Google Drive, download it first.
 2. Under **Salvar em** (Save to), choose where transcripts are saved. The default is Documents.
@@ -73,9 +75,13 @@ While it works, the screen shows the current step, the total percentage and the 
 
 Dorinha only cleans up noise and adjusts the volume when the audio needs it. When it doesn't, those steps show as skipped. The review step also shows as skipped when it is turned off.
 
-For a still mascot, turn off Windows animation effects in Accessibility settings before starting Dorinha, or set the environment variable `DORINHA_REDUCED_MOTION=1`. The steps, percentage and clock will still update.
+The waves beside Dorinha are decorative. The bar and percentage show actual progress. For a still mascot, turn off Windows animation effects in Accessibility settings before starting Dorinha, or set the environment variable `DORINHA_REDUCED_MOTION=1`. The steps, percentage and clock will still update.
 
 ![Progress in 7 steps](docs/screens/4-progresso.png)
+
+To stop, click **Interromper**. Confirm to stop at the next safe point or choose **Continuar** to keep transcribing. Files already saved stay in the folder.
+
+![Confirmation before stopping transcription](docs/screens/2-confirmacao.png)
 
 ### The demand page
 
@@ -96,7 +102,16 @@ Each transcription becomes a **demand**: its own folder, named with the date and
 - **Detalhes técnicos** (technical details): the audio diagnosis, samples from five points of the recording, confidence per segment, the AI assessment and the time each step took.
 - **Abrir documento** (open document) and **Abrir pasta** (open folder) buttons.
 
+![Summary with passages to check](docs/screens/5-demanda-ressalvas.png)
+
+<details>
+<summary>See examples of an approved transcript and a quality warning</summary>
+
+![Approved transcript](docs/screens/7-concluida.png)
+
 ![Result flagged for an audio check](docs/screens/6-demanda-reprovada.png)
+
+</details>
 
 ### Sidebar
 

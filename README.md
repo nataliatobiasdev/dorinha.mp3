@@ -4,15 +4,15 @@
 
 A Dorinha transforma em texto vídeos e áudios em português de palestras, aulas, reuniões e entrevistas, direto no seu computador. A transcrição usa o Whisper localmente: **o áudio nunca sai da sua máquina**. O texto sai corrido, em parágrafos e com pontuação ajustada no próprio computador. Se quiser, uma IA (Gemini ou DeepSeek) pode revisar o texto e avaliar a qualidade da transcrição.
 
+![Dorinha piscando e mudando de expressão durante a transcrição](docs/screens/dorinha.gif)
+
+[**Baixar para Windows**](https://github.com/nataliatobiasdev/dorinha.mp3/releases/latest/download/Dorinha-Instalador.exe) · [Como usar](#como-usar) · [Revisão com IA](#revisão-com-ia-opcional)
+
 ## Novidades da versão 0.4.1
 
-A Dorinha ganhou um novo desenho, com olhos verdes, patinhas e bigodes em forma de ondas sonoras. O mesmo rosto aparece no ícone, na barra lateral, no progresso, nos resultados e na janela de atualização.
-
-As confirmações de fechamento, interrupção, exclusão e envio para revisão têm fundo claro e texto escuro, inclusive quando o Windows usa o tema escuro. Pressione **Esc** para cancelar.
-
-Na tela de progresso, ela pisca, movimenta as orelhas e muda de expressão aos poucos. As ondas laterais são decorativas. A barra e a porcentagem indicam o progresso real. O resumo da transcrição agora aparece antes dos arquivos e destaca os trechos que merecem conferência.
-
-![Resumo da transcrição com trechos para conferir](docs/screens/5-demanda-ressalvas.png)
+- **Nova mascote.** A Dorinha tem olhos verdes, patinhas e bigodes em forma de ondas sonoras. Ela pisca, mexe as orelhas e muda de expressão suavemente.
+- **Confirmações mais legíveis.** As janelas de fechamento, interrupção, exclusão e envio para revisão usam texto escuro sobre fundo claro, inclusive no tema escuro do Windows. Pressione **Esc** para cancelar.
+- **Resumo antes dos arquivos.** Veja a duração, a contagem de palavras e os alertas logo ao abrir uma transcrição.
 
 ## Baixar
 
@@ -38,6 +38,8 @@ Desde a versão 0.4.0, a Dorinha procura atualizações no GitHub. Você escolhe
 Quem está na 0.3.3 ou antes precisa instalar a versão mais recente uma vez pelo link acima. Daí em diante, é pelo botão.
 
 ## Como usar
+
+![Nova transcrição antes de escolher um arquivo](docs/screens/1-nova-vazia.png)
 
 1. **Arraste o vídeo ou áudio** para a área "Arraste um vídeo ou áudio aqui", ou clique nela para escolher o arquivo. Ela aceita MP4, MKV, MOV, AVI, WEBM, MP3, M4A, WAV, FLAC, OGG, AAC, WMA e OPUS. Se o arquivo estiver no Google Drive, baixe-o antes.
 2. Em **Salvar em**, escolha a pasta onde as transcrições vão ficar. O padrão é Documentos.
@@ -71,9 +73,13 @@ Durante o trabalho, a tela mostra a etapa atual, a porcentagem total e o tempo d
 
 A Dorinha só limpa o ruído e ajusta o volume quando o áudio precisa. Quando não precisa, essas etapas aparecem como puladas. A revisão também aparece como pulada se estiver desligada.
 
-Para manter a mascote parada, desative os efeitos de animação nas configurações de acessibilidade do Windows antes de abrir a Dorinha. Também é possível definir a variável de ambiente `DORINHA_REDUCED_MOTION=1`. As etapas, a porcentagem e o relógio continuam funcionando.
+As ondas ao lado da Dorinha são decorativas. A barra e a porcentagem indicam o progresso real. Para manter a mascote parada, desative os efeitos de animação nas configurações de acessibilidade do Windows antes de abrir a Dorinha. Também é possível definir a variável de ambiente `DORINHA_REDUCED_MOTION=1`. As etapas, a porcentagem e o relógio continuam funcionando.
 
 ![Progresso em 7 etapas](docs/screens/4-progresso.png)
+
+Para parar, clique em **Interromper**. Confirme para encerrar no próximo ponto seguro ou escolha **Continuar** para manter a transcrição em andamento. Os arquivos já salvos permanecem na pasta.
+
+![Confirmação para interromper a transcrição](docs/screens/2-confirmacao.png)
 
 ### A página da demanda
 
@@ -94,7 +100,16 @@ Cada transcrição vira uma **demanda**: uma pasta própria, com data e nome do 
 - **Detalhes técnicos**: o diagnóstico do áudio, as amostras de cinco pontos da gravação, a confiança por segmento, a avaliação da IA e os tempos de cada etapa.
 - Botões **Abrir documento** e **Abrir pasta**.
 
-![Demanda reprovada](docs/screens/6-demanda-reprovada.png)
+![Resumo com trechos para conferir](docs/screens/5-demanda-ressalvas.png)
+
+<details>
+<summary>Ver exemplos de transcrição aprovada e de alerta de qualidade</summary>
+
+![Transcrição aprovada](docs/screens/7-concluida.png)
+
+![Alerta para conferir o áudio](docs/screens/6-demanda-reprovada.png)
+
+</details>
 
 ### Barra lateral
 
