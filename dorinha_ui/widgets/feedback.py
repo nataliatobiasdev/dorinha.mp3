@@ -5,7 +5,7 @@ import time
 
 from PySide6.QtCore import QPointF, Qt, QTimer, Signal
 from PySide6.QtGui import QPainter, QPainterPath, QPen, QPixmap
-from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QProgressBar, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QSizePolicy, QGridLayout, QHBoxLayout, QLabel, QProgressBar, QVBoxLayout, QWidget
 
 from .. import tokens as T
 from ..demand import friendly_duration
@@ -71,7 +71,7 @@ def chip(text: str, kind: str = "neutral") -> QLabel:
 # tracker status → (badge text or None for number, badge style, chip)
 _STEP_LOOK = {
     "pendente": (None, "pending", None),
-    "em_andamento": (None, "active", ("Agora", "info")),
+    "em_andamento": (None, "active", ("Em curso", "info")),
     "concluido": ("", "done", None),   # ✓ desenhado: as fontes do app não têm o glifo
     "pulado": ("–", "skipped", ("Pulada", "neutral")),
     "falhou": ("!", "error", ("Falhou", "danger")),
@@ -83,7 +83,7 @@ def _badge_css(style: str) -> str:
     base = "border-radius:13px; font-family:Fredoka; font-weight:600; font-size:13px;"
     return base + {
         "pending": f"background:{c['white']}; border:2px solid {c['track_off']}; color:{c['muted']};",
-        "active": f"background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 {c['raspberry']},stop:.5 {c['amethyst']},stop:1 {c['sapphire']}); color:{c['white']};",
+        "active": f"background:{c['amethyst']}; color:{c['white']};",
         "done": f"background:{c['success']}; color:{c['white']};",
         "skipped": f"background:{c['neutral_bg']}; border:2px dashed {c['lavender']}; color:{c['muted']};",
         "error": f"background:{c['danger_bg']}; border:2px solid {c['danger']}; color:{c['danger_fg']};",
@@ -124,6 +124,9 @@ class _Step(QWidget):
         self.set_state("pendente")
 
     def set_state(self, state: str):
+        if getattr(self, "_state", None) == state:
+            return
+        self._state = state
         text, style, tag = _STEP_LOOK.get(state, _STEP_LOOK["pendente"])
         if state == "concluido":
             self.badge.setPixmap(_tick_pixmap())
@@ -154,8 +157,9 @@ class ProgressView(QWidget):
         self._order = [s for s, _ in steps]
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(18)
-        lay.addStretch(1)
+        lay.setSpacing(T.SPACE["l"])
+        self.playground = Playground()
+        lay.addWidget(self.playground, 3)
 
         top = QHBoxLayout()
         top.setSpacing(20)
@@ -164,9 +168,12 @@ class ProgressView(QWidget):
         self.kicker = QLabel("")
         self.kicker.setProperty("role", "caption")
         self.title = QLabel("Preparando…")
-        self.title.setProperty("role", "h1")
+        self.title.setProperty("role", "h2")
+        self.title.setTextFormat(Qt.PlainText)
         self.title.setWordWrap(True)
         self.file = QLabel("")
+        self.file.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.file.setTextFormat(Qt.PlainText)
         self.file.setProperty("role", "hint")
         head.addStretch(1)
         for w in (self.kicker, self.title, self.file):
@@ -194,18 +201,15 @@ class ProgressView(QWidget):
 
         grid = QGridLayout()
         grid.setHorizontalSpacing(28)
-        grid.setVerticalSpacing(2)
+        grid.setVerticalSpacing(6)
         self.rows = {}
         half = (len(steps) + 1) // 2
         for i, (stage, label) in enumerate(steps):
             row = _Step(i + 1, label)
             self.rows[stage] = row
             grid.addWidget(row, i % half, i // half)
-        lay.addLayout(grid)
-        # A Dorinha brinca com o novelo enquanto a transcrição roda.
-        self.playground = Playground()
-        lay.addWidget(self.playground)
-        lay.addStretch(2)
+        lay.addLayout(grid, 2)
+        lay.addStretch(1)
         self.cancel = danger_button("Cancelar")
         self.cancel.clicked.connect(self.cancel_requested)
         self.cancel.setVisible(cancellable)
@@ -219,7 +223,9 @@ class ProgressView(QWidget):
         self._timer.timeout.connect(self._tick)
 
     def start(self, file_name: str, model: str, review: bool):
-        self.file.setText(f"{file_name} · Whisper {model}")
+        self.title.setStyleSheet("")
+        self.file.setToolTip(f"{file_name} · Whisper {model}")
+        self._fit_file()
         self.kicker.setText(f"ETAPA 1 DE {len(self._order)}")
         self.title.setText("Preparando o áudio…")
         self.bar.setValue(0)
@@ -231,6 +237,13 @@ class ProgressView(QWidget):
         self._started = time.monotonic()
         self._last = None
         self._timer.start()
+
+    def _fit_file(self):
+        self.file.setText(self.file.fontMetrics().elidedText(self.file.toolTip(), Qt.ElideMiddle, self.file.width()))
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._fit_file()
 
     def stop(self):
         self._timer.stop()

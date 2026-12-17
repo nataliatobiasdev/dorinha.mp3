@@ -10,34 +10,35 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal, Slot
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtWidgets import (QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow, QMessageBox, QScrollArea,
+from PySide6.QtWidgets import (QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow, QScrollArea,
                                QStackedWidget, QVBoxLayout, QWidget)
 
 from . import demand as D
 from . import tokens as T
 from .theme import set_prop, style_title_bar
+from .widgets.confirmation import Confirmation
 from .widgets import (Background, DemandView, DropZone, Field, GlassCard, PathPicker, PrimaryButton, ProgressView,
                       ReviewArea, SegmentedControl, Sidebar, StatusLabel)
 
 MODELS = ["medium", "large-v3", "large-v3-turbo"]
 MODEL_HINTS = {
-    "medium": "Equilibrado. Recomendado.",
-    "large-v3": "O mais preciso e o mais lento. Usa mais memória.",
-    "large-v3-turbo": "Precisão próxima à do large-v3, mais leve. Bom para gravações difíceis.",
+    "medium": "Recomendado para o dia a dia. Equilibra velocidade e precisão.",
+    "large-v3": "Prioriza a precisão. Usa mais memória e pode levar mais tempo.",
+    "large-v3-turbo": "Uma opção mais rápida que o large-v3 para gravações difíceis.",
 }
 
 AUDIO_MODES = {"Automático": "auto", "Testar e escolher": "testar", "Desligado": "off"}
 AUDIO_HINTS = {
-    "Automático": "Analisa a gravação e aplica só os filtros indicados (ruído, zumbido, volume, clipping).",
-    "Testar e escolher": "Mais lento (alguns minutos): testa cada tratamento em trechos com o Whisper e fica com o que ele entende melhor.",
-    "Desligado": "Transcreve o áudio como veio do arquivo.",
+    "Automático": "Analisa a gravação e aplica apenas os filtros necessários.",
+    "Testar e escolher": "Compara filtros em trechos da gravação. Pode levar alguns minutos.",
+    "Desligado": "Mantém o áudio original, sem filtros.",
 }
 
 # All user-facing copy (short and practical). See DESIGN_SYSTEM.md § 8.
 TEXT = {
     "new": "Nova transcrição",
     "out": "Salvar em",
-    "model": "Modelo",
+    "model": "Modelo de transcrição",
     "cta": "Transcrever",
     "cta_review": "Transcrever e revisar",
     "st_no_file": "Escolha um arquivo.",
@@ -45,7 +46,7 @@ TEXT = {
     "st_no_out": "Escolha uma pasta válida para salvar.",
     "st_ready": "Pronto para transcrever.",
     "open_other": "Escolha a pasta da demanda",
-    "not_demand": "Essa pasta não é uma demanda do Dorinha.",
+    "not_demand": "Escolha uma pasta de transcrição criada pela Dorinha.",
 }
 
 
@@ -81,7 +82,8 @@ class MainWindow(QMainWindow):
         self.sidebar.delete_requested.connect(self._confirm_delete)
         root.addWidget(self.sidebar)
 
-        card = GlassCard()
+        # Keep animated repaints local. A graphics effect would rasterize the entire page per frame.
+        card = GlassCard(shadow=False)
         cl = QVBoxLayout(card)
         cl.setContentsMargins(T.SIZE["card_pad_x"], T.SIZE["card_pad_top"], T.SIZE["card_pad_x"], T.SIZE["card_pad_bottom"])
         self.pages = QStackedWidget()
@@ -220,7 +222,7 @@ class MainWindow(QMainWindow):
             self.demand_view.banner.setText(error)
             set_prop(self.demand_view.banner, "tone", "danger")
             self.demand_view.banner.show()
-            self.demand_view.kicker.setText("NÃO FOI CONCLUÍDA")
+            self.demand_view.kicker.setText("TRANSCRIÇÃO INCOMPLETA")
         self.pages.setCurrentIndex(self.PAGE_DEMAND)
         self.sidebar.select_demand(folder)
 
@@ -244,18 +246,11 @@ class MainWindow(QMainWindow):
 
     # ── Interromper, fechar e excluir ────────────────────────────────────
     def _ask(self, title: str, text: str, yes: str, no: str = "Cancelar") -> bool:
-        box = QMessageBox(self)
-        box.setIcon(QMessageBox.Question)
-        box.setWindowTitle(title)
-        box.setText(text)
-        ok = box.addButton(yes, QMessageBox.AcceptRole)
-        box.setDefaultButton(box.addButton(no, QMessageBox.RejectRole))
-        box.exec()
-        return box.clickedButton() is ok
+        return Confirmation.ask(self, title, text, yes, no)
 
     def _confirm_cancel(self):
         if self.busy and self._ask("Interromper a transcrição?",
-                                   "A tarefa para no próximo ponto seguro. Os arquivos já salvos ficam na pasta da demanda.",
+                                   "A Dorinha vai parar no próximo ponto seguro. Os arquivos já salvos serão mantidos.",
                                    "Interromper", "Continuar"):
             self.progress.cancel.setEnabled(False)
             self.progress.cancel.setText("Interrompendo…")
@@ -263,10 +258,10 @@ class MainWindow(QMainWindow):
 
     def confirm_close(self) -> bool:
         if self.busy:
-            return self._ask("Fechar o Dorinha?",
+            return self._ask("Fechar a Dorinha?",
                              "Uma transcrição está em andamento. Se fechar agora, ela será interrompida.",
-                             "Fechar mesmo assim", "Continuar transcrevendo")
-        return self._ask("Fechar o Dorinha?", "Tem certeza de que quer fechar o aplicativo?", "Fechar")
+                             "Fechar e interromper", "Continuar transcrevendo")
+        return self._ask("Fechar a Dorinha?", "Os arquivos salvos continuarão disponíveis na pasta de cada transcrição.", "Fechar")
 
     def closeEvent(self, event):
         if getattr(self, "closing_for_update", False):   # o instalador vai abrir a Dorinha de novo
@@ -283,7 +278,9 @@ class MainWindow(QMainWindow):
         if self.busy:
             return
         name = Path(folder).name
-        if self._ask("Excluir demanda?", f"A pasta “{name}” e todos os arquivos dela vão para a Lixeira do Windows. "
+        # Allow Qt to wrap even long, unbroken directory names.
+        name = "\u200b".join(name[i:i + 16] for i in range(0, len(name), 16))
+        if self._ask("Mover para a Lixeira?", f"A pasta “{name}” e todos os arquivos dela vão para a Lixeira do Windows. "
                      "Você pode restaurá-la de lá.", "Mover para a Lixeira"):
             self.delete_demand_requested.emit(folder)
 

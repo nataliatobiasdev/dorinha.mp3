@@ -1,1 +1,368 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><path d="M14 62 Q8 70 14 78 M7 56 Q-1 70 7 84" stroke="#6EB8FF" stroke-width="3.5" fill="none" stroke-linecap="round"/><path d="M106 62 Q112 70 106 78 M113 56 Q121 70 113 84" stroke="#6EB8FF" stroke-width="3.5" fill="none" stroke-linecap="round"/><path d="M24 54 L29 14 L54 34 Z" fill="#fff" stroke="#2D2544" stroke-width="3.5" stroke-linejoin="round"/><path d="M96 54 L91 14 L66 34 Z" fill="#fff" stroke="#2D2544" stroke-width="3.5" stroke-linejoin="round"/><path d="M31 44 L33 25 L45 35 Z" fill="#FFB3CC"/><path d="M89 44 L87 25 L75 35 Z" fill="#FFB3CC"/><ellipse cx="60" cy="68" rx="44" ry="38" fill="#fff" stroke="#2D2544" stroke-width="3.5"/><ellipse cx="29" cy="80" rx="7" ry="4" fill="#FFB3CC"/><ellipse cx="91" cy="80" rx="7" ry="4" fill="#FFB3CC"/><path d="M57 76 L63 76 L60 79.5 Z" fill="#FF8FB8" stroke="#FF8FB8" stroke-width="1.5" stroke-linejoin="round"/><circle cx="42" cy="66" r="9.5" fill="#46C17F"/><circle cx="42" cy="67" r="5" fill="#17703F"/><circle cx="45.5" cy="62.5" r="3.2" fill="#fff"/><circle cx="39" cy="70.5" r="1.5" fill="#fff"/><circle cx="78" cy="66" r="9.5" fill="#46C17F"/><circle cx="78" cy="67" r="5" fill="#17703F"/><circle cx="81.5" cy="62.5" r="3.2" fill="#fff"/><circle cx="75" cy="70.5" r="1.5" fill="#fff"/><ellipse cx="60" cy="84" rx="3.5" ry="3" fill="#2D2544"/></svg>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg width="42.3333mm" height="42.3333mm"
+ viewBox="0 0 120 120"
+ xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.2" baseProfile="tiny">
+<title>Qt SVG Document</title>
+<desc>Generated with Qt</desc>
+<defs>
+<linearGradient gradientUnits="userSpaceOnUse" x1="0" y1="82" x2="0" y2="97" id="gradient1">
+    <stop offset="0" stop-color="#ffffff" stop-opacity="1" />
+    <stop offset="0.5" stop-color="#ffffff" stop-opacity="1" />
+    <stop offset="1" stop-color="#e7e4fa" stop-opacity="1" />
+</linearGradient>
+<linearGradient gradientUnits="userSpaceOnUse" x1="0" y1="22.6" x2="0" y2="41" id="gradient2">
+    <stop offset="0" stop-color="#ff8fb8" stop-opacity="1" />
+    <stop offset="1" stop-color="#ffe3ec" stop-opacity="1" />
+</linearGradient>
+<linearGradient gradientUnits="userSpaceOnUse" x1="0" y1="82" x2="0" y2="97" id="gradient3">
+    <stop offset="0" stop-color="#ffffff" stop-opacity="1" />
+    <stop offset="0.5" stop-color="#ffffff" stop-opacity="1" />
+    <stop offset="1" stop-color="#e7e4fa" stop-opacity="1" />
+</linearGradient>
+<linearGradient gradientUnits="userSpaceOnUse" x1="0" y1="22.6" x2="0" y2="41" id="gradient4">
+    <stop offset="0" stop-color="#ff8fb8" stop-opacity="1" />
+    <stop offset="1" stop-color="#ffe3ec" stop-opacity="1" />
+</linearGradient>
+<linearGradient gradientUnits="userSpaceOnUse" x1="0" y1="82" x2="0" y2="97" id="gradient5">
+    <stop offset="0" stop-color="#ffffff" stop-opacity="1" />
+    <stop offset="0.5" stop-color="#ffffff" stop-opacity="1" />
+    <stop offset="1" stop-color="#e7e4fa" stop-opacity="1" />
+</linearGradient>
+<linearGradient gradientUnits="userSpaceOnUse" x1="0" y1="72" x2="0" y2="82" id="gradient6">
+    <stop offset="0" stop-color="#ffe3ec" stop-opacity="1" />
+    <stop offset="0.5" stop-color="#ffb3cc" stop-opacity="1" />
+    <stop offset="1" stop-color="#ffb3cc" stop-opacity="1" />
+</linearGradient>
+<linearGradient gradientUnits="userSpaceOnUse" x1="0" y1="72" x2="0" y2="82" id="gradient7">
+    <stop offset="0" stop-color="#ffe3ec" stop-opacity="1" />
+    <stop offset="0.5" stop-color="#ffb3cc" stop-opacity="1" />
+    <stop offset="1" stop-color="#ffb3cc" stop-opacity="1" />
+</linearGradient>
+<linearGradient gradientUnits="userSpaceOnUse" x1="0" y1="72" x2="0" y2="82" id="gradient8">
+    <stop offset="0" stop-color="#ffe3ec" stop-opacity="1" />
+    <stop offset="0.5" stop-color="#ffb3cc" stop-opacity="1" />
+    <stop offset="1" stop-color="#ffb3cc" stop-opacity="1" />
+</linearGradient>
+<linearGradient gradientUnits="userSpaceOnUse" x1="0" y1="72" x2="0" y2="82" id="gradient9">
+    <stop offset="0" stop-color="#ffe3ec" stop-opacity="1" />
+    <stop offset="0.5" stop-color="#ffb3cc" stop-opacity="1" />
+    <stop offset="1" stop-color="#ffb3cc" stop-opacity="1" />
+</linearGradient>
+<linearGradient gradientUnits="userSpaceOnUse" x1="0" y1="-7" x2="0" y2="11" id="gradient10">
+    <stop offset="0" stop-color="#17703f" stop-opacity="1" />
+    <stop offset="0.5" stop-color="#46c17f" stop-opacity="1" />
+    <stop offset="1" stop-color="#aff9b9" stop-opacity="1" />
+</linearGradient>
+<linearGradient gradientUnits="userSpaceOnUse" x1="0" y1="72" x2="0" y2="82" id="gradient11">
+    <stop offset="0" stop-color="#ffe3ec" stop-opacity="1" />
+    <stop offset="0.5" stop-color="#ffb3cc" stop-opacity="1" />
+    <stop offset="1" stop-color="#ffb3cc" stop-opacity="1" />
+</linearGradient>
+<linearGradient gradientUnits="userSpaceOnUse" x1="0" y1="72" x2="0" y2="82" id="gradient12">
+    <stop offset="0" stop-color="#ffe3ec" stop-opacity="1" />
+    <stop offset="0.5" stop-color="#ffb3cc" stop-opacity="1" />
+    <stop offset="1" stop-color="#ffb3cc" stop-opacity="1" />
+</linearGradient>
+<linearGradient gradientUnits="userSpaceOnUse" x1="0" y1="72" x2="0" y2="82" id="gradient13">
+    <stop offset="0" stop-color="#ffe3ec" stop-opacity="1" />
+    <stop offset="0.5" stop-color="#ffb3cc" stop-opacity="1" />
+    <stop offset="1" stop-color="#ffb3cc" stop-opacity="1" />
+</linearGradient>
+<linearGradient gradientUnits="userSpaceOnUse" x1="0" y1="72" x2="0" y2="82" id="gradient14">
+    <stop offset="0" stop-color="#ffe3ec" stop-opacity="1" />
+    <stop offset="0.5" stop-color="#ffb3cc" stop-opacity="1" />
+    <stop offset="1" stop-color="#ffb3cc" stop-opacity="1" />
+</linearGradient>
+<linearGradient gradientUnits="userSpaceOnUse" x1="0" y1="72" x2="0" y2="82" id="gradient15">
+    <stop offset="0" stop-color="#ffe3ec" stop-opacity="1" />
+    <stop offset="0.5" stop-color="#ffb3cc" stop-opacity="1" />
+    <stop offset="1" stop-color="#ffb3cc" stop-opacity="1" />
+</linearGradient>
+<linearGradient gradientUnits="userSpaceOnUse" x1="0" y1="72" x2="0" y2="82" id="gradient16">
+    <stop offset="0" stop-color="#ffe3ec" stop-opacity="1" />
+    <stop offset="0.5" stop-color="#ffb3cc" stop-opacity="1" />
+    <stop offset="1" stop-color="#ffb3cc" stop-opacity="1" />
+</linearGradient>
+<linearGradient gradientUnits="userSpaceOnUse" x1="0" y1="-7" x2="0" y2="11" id="gradient17">
+    <stop offset="0" stop-color="#17703f" stop-opacity="1" />
+    <stop offset="0.5" stop-color="#46c17f" stop-opacity="1" />
+    <stop offset="1" stop-color="#aff9b9" stop-opacity="1" />
+</linearGradient>
+<linearGradient gradientUnits="userSpaceOnUse" x1="0" y1="72" x2="0" y2="82" id="gradient18">
+    <stop offset="0" stop-color="#ffe3ec" stop-opacity="1" />
+    <stop offset="0.5" stop-color="#ffb3cc" stop-opacity="1" />
+    <stop offset="1" stop-color="#ffb3cc" stop-opacity="1" />
+</linearGradient>
+<linearGradient gradientUnits="userSpaceOnUse" x1="0" y1="72" x2="0" y2="82" id="gradient19">
+    <stop offset="0" stop-color="#ffe3ec" stop-opacity="1" />
+    <stop offset="0.5" stop-color="#ffb3cc" stop-opacity="1" />
+    <stop offset="1" stop-color="#ffb3cc" stop-opacity="1" />
+</linearGradient>
+<linearGradient gradientUnits="userSpaceOnUse" x1="0" y1="72" x2="0" y2="82" id="gradient20">
+    <stop offset="0" stop-color="#ffe3ec" stop-opacity="1" />
+    <stop offset="0.5" stop-color="#ffb3cc" stop-opacity="1" />
+    <stop offset="1" stop-color="#ffb3cc" stop-opacity="1" />
+</linearGradient>
+<linearGradient gradientUnits="userSpaceOnUse" x1="0" y1="98" x2="0" y2="108" id="gradient21">
+    <stop offset="0" stop-color="#ffffff" stop-opacity="1" />
+    <stop offset="1" stop-color="#e7e4fa" stop-opacity="1" />
+</linearGradient>
+<linearGradient gradientUnits="userSpaceOnUse" x1="0" y1="98" x2="0" y2="108" id="gradient22">
+    <stop offset="0" stop-color="#ffffff" stop-opacity="1" />
+    <stop offset="1" stop-color="#e7e4fa" stop-opacity="1" />
+</linearGradient>
+<linearGradient gradientUnits="userSpaceOnUse" x1="0" y1="98" x2="0" y2="108" id="gradient23">
+    <stop offset="0" stop-color="#ffffff" stop-opacity="1" />
+    <stop offset="1" stop-color="#e7e4fa" stop-opacity="1" />
+</linearGradient>
+<linearGradient gradientUnits="userSpaceOnUse" x1="0" y1="98" x2="0" y2="108" id="gradient24">
+    <stop offset="0" stop-color="#ffffff" stop-opacity="1" />
+    <stop offset="1" stop-color="#e7e4fa" stop-opacity="1" />
+</linearGradient>
+</defs>
+<g fill="none" stroke="black" stroke-width="1" fill-rule="evenodd" stroke-linecap="square" stroke-linejoin="bevel" >
+
+<g fill="none" stroke="#000000" stroke-opacity="1" stroke-width="1" stroke-linecap="square" stroke-linejoin="bevel" transform="matrix(0.96,0,0,0.96,2.4,2.4)"
+font-family="Sans Serif" font-size="9" font-weight="400" font-style="normal"
+>
+</g>
+
+<g fill="url(#gradient1)" stroke="#443152" stroke-opacity="1" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round" transform="matrix(0.958684,-0.0502425,0.0502425,0.958684,-1.23901,5.51191)"
+font-family="Sans Serif" font-size="9" font-weight="400" font-style="normal"
+>
+<path vector-effect="none" fill-rule="evenodd" d="M60,26 C55,26 50,26.4 45,27.6 C38,22 26,10.6 21,14.6 C16,17.6 16,35 17.5,45 C13,51 11,58 11,67 C11,92 33,101 60,101 C87,101 109,92 109,67 C109,58 107,51 102.5,45 C104,35 104,17.6 99,14.6 C94,10.6 82,22 75,27.6 C70,26.4 65,26 60,26 "/>
+</g>
+
+<g fill="url(#gradient2)" stroke="none" transform="matrix(0.958684,-0.0502425,0.0502425,0.958684,-1.23901,5.51191)"
+font-family="Sans Serif" font-size="9" font-weight="400" font-style="normal"
+>
+<path vector-effect="none" fill-rule="evenodd" d="M24,41 C22,36 22,21.6 25,21.6 C27.6667,21.6 32,24.7333 38,31 C32.6667,33 28,36.3333 24,41 "/>
+</g>
+
+<g fill="none" stroke="#71b9ff" stroke-opacity="1" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" transform="matrix(0.958684,-0.0502425,0.0502425,0.958684,-1.23901,5.51191)"
+font-family="Sans Serif" font-size="9" font-weight="400" font-style="normal"
+>
+<path vector-effect="none" fill-rule="evenodd" d="M8,60 C5.33333,65.3333 5.33333,70.6667 8,76 "/>
+</g>
+
+<g fill="none" stroke="#71b9ff" stroke-opacity="1" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" transform="matrix(0.958684,-0.0502425,0.0502425,0.958684,-1.23901,5.51191)"
+font-family="Sans Serif" font-size="9" font-weight="400" font-style="normal"
+>
+<path vector-effect="none" fill-rule="evenodd" d="M3,57 C-0.333333,64.3333 -0.333333,71.6667 3,79 "/>
+</g>
+
+<g fill="url(#gradient3)" stroke="#443152" stroke-opacity="1" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round" transform="matrix(0.958684,-0.0502425,0.0502425,0.958684,-1.23901,5.51191)"
+font-family="Sans Serif" font-size="9" font-weight="400" font-style="normal"
+>
+</g>
+
+<g fill="url(#gradient4)" stroke="none" transform="matrix(-0.958684,0.0502425,0.0502425,0.958684,113.803,-0.517193)"
+font-family="Sans Serif" font-size="9" font-weight="400" font-style="normal"
+>
+<path vector-effect="none" fill-rule="evenodd" d="M24,41 C22,36 22,21.6 25,21.6 C27.6667,21.6 32,24.7333 38,31 C32.6667,33 28,36.3333 24,41 "/>
+</g>
+
+<g fill="none" stroke="#71b9ff" stroke-opacity="1" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" transform="matrix(-0.958684,0.0502425,0.0502425,0.958684,113.803,-0.517193)"
+font-family="Sans Serif" font-size="9" font-weight="400" font-style="normal"
+>
+<path vector-effect="none" fill-rule="evenodd" d="M8,60 C5.33333,65.3333 5.33333,70.6667 8,76 "/>
+</g>
+
+<g fill="none" stroke="#71b9ff" stroke-opacity="1" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" transform="matrix(-0.958684,0.0502425,0.0502425,0.958684,113.803,-0.517193)"
+font-family="Sans Serif" font-size="9" font-weight="400" font-style="normal"
+>
+<path vector-effect="none" fill-rule="evenodd" d="M3,57 C-0.333333,64.3333 -0.333333,71.6667 3,79 "/>
+</g>
+
+<g fill="url(#gradient5)" stroke="#443152" stroke-opacity="1" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round" transform="matrix(0.958684,-0.0502425,0.0502425,0.958684,-1.23901,5.51191)"
+font-family="Sans Serif" font-size="9" font-weight="400" font-style="normal"
+>
+</g>
+
+<g fill="url(#gradient6)" stroke="none" transform="matrix(0.958684,-0.0502425,0.0502425,0.958684,-1.23901,5.51191)"
+font-family="Sans Serif" font-size="9" font-weight="400" font-style="normal"
+>
+<ellipse cx="28" cy="77" rx="8.8" ry="4.7"/>
+</g>
+
+<g fill="url(#gradient7)" stroke="#ff8fb8" stroke-opacity="1" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" transform="matrix(0.958684,-0.0502425,0.0502425,0.958684,-1.23901,5.51191)"
+font-family="Sans Serif" font-size="9" font-weight="400" font-style="normal"
+>
+<polyline fill="none" vector-effect="none" points="26.6,76 25.4,78 " />
+<polyline fill="none" vector-effect="none" points="30.6,76 29.4,78 " />
+</g>
+
+<g fill="url(#gradient8)" stroke="#ff8fb8" stroke-opacity="1" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" transform="matrix(0.992238,-0.052001,0.0527044,1.00566,40.2736,63.8993)"
+font-family="Sans Serif" font-size="9" font-weight="400" font-style="normal"
+>
+</g>
+
+<g fill="url(#gradient9)" stroke="#ff8fb8" stroke-opacity="1" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" transform="matrix(0.992238,-0.052001,0.0527044,1.00566,40.2736,63.8993)"
+font-family="Sans Serif" font-size="9" font-weight="400" font-style="normal"
+>
+</g>
+
+<g fill="url(#gradient10)" stroke="none" transform="matrix(0.992238,-0.052001,0.0527044,1.00566,40.2736,63.8993)"
+font-family="Sans Serif" font-size="9" font-weight="400" font-style="normal"
+>
+<path vector-effect="none" fill-rule="evenodd" d="M-9.5,0 C-9.5,-14.6 9.5,-14.6 9.5,0 C9.5,14.6 -9.5,14.6 -9.5,0 "/>
+</g>
+
+<g fill="#173b40" fill-opacity="1" stroke="none" transform="matrix(0.992238,-0.052001,0.0527044,1.00566,40.2736,63.8993)"
+font-family="Sans Serif" font-size="9" font-weight="400" font-style="normal"
+>
+<ellipse cx="0" cy="-1.7" rx="7.3" ry="8.2"/>
+</g>
+
+<g fill="#ffffff" fill-opacity="1" stroke="none" transform="matrix(0.992238,-0.052001,0.0527044,1.00566,40.2736,63.8993)"
+font-family="Sans Serif" font-size="9" font-weight="400" font-style="normal"
+>
+<circle cx="-3.5" cy="-5" r="3.6"/>
+</g>
+
+<g fill="#ffffff" fill-opacity="1" stroke="none" transform="matrix(0.992238,-0.052001,0.0527044,1.00566,40.2736,63.8993)"
+font-family="Sans Serif" font-size="9" font-weight="400" font-style="normal"
+>
+<circle cx="4.2" cy="2.3" r="1.75"/>
+</g>
+
+<g fill="#aff9b9" fill-opacity="1" stroke="none" transform="matrix(0.992238,-0.052001,0.0527044,1.00566,40.2736,63.8993)"
+font-family="Sans Serif" font-size="9" font-weight="400" font-style="normal"
+>
+<circle cx="-4" cy="7" r="1.1"/>
+</g>
+
+<g fill="url(#gradient11)" stroke="#ff8fb8" stroke-opacity="1" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" transform="matrix(0.992238,-0.052001,0.0527044,1.00566,40.2736,63.8993)"
+font-family="Sans Serif" font-size="9" font-weight="400" font-style="normal"
+>
+</g>
+
+<g fill="none" stroke="#173b40" stroke-opacity="1" stroke-width="2.05" stroke-linecap="round" stroke-linejoin="round" transform="matrix(0.992238,-0.052001,0.0527044,1.00566,40.2736,63.8993)"
+font-family="Sans Serif" font-size="9" font-weight="400" font-style="normal"
+>
+<path vector-effect="none" fill-rule="evenodd" d="M-9.5,0 C-9.5,-14.6 9.5,-14.6 9.5,0 C9.5,14.6 -9.5,14.6 -9.5,0 "/>
+</g>
+
+<g fill="url(#gradient12)" stroke="#ff8fb8" stroke-opacity="1" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" transform="matrix(0.958684,-0.0502425,0.0502425,0.958684,-1.23901,5.51191)"
+font-family="Sans Serif" font-size="9" font-weight="400" font-style="normal"
+>
+</g>
+
+<g fill="url(#gradient13)" stroke="none" transform="matrix(0.958684,-0.0502425,0.0502425,0.958684,-1.23901,5.51191)"
+font-family="Sans Serif" font-size="9" font-weight="400" font-style="normal"
+>
+<ellipse cx="92" cy="77" rx="8.8" ry="4.7"/>
+</g>
+
+<g fill="url(#gradient14)" stroke="#ff8fb8" stroke-opacity="1" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" transform="matrix(0.958684,-0.0502425,0.0502425,0.958684,-1.23901,5.51191)"
+font-family="Sans Serif" font-size="9" font-weight="400" font-style="normal"
+>
+<polyline fill="none" vector-effect="none" points="90.6,76 89.4,78 " />
+<polyline fill="none" vector-effect="none" points="94.6,76 93.4,78 " />
+</g>
+
+<g fill="url(#gradient15)" stroke="#ff8fb8" stroke-opacity="1" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" transform="matrix(0.992238,-0.052001,0.0527044,1.00566,78.621,61.8896)"
+font-family="Sans Serif" font-size="9" font-weight="400" font-style="normal"
+>
+</g>
+
+<g fill="url(#gradient16)" stroke="#ff8fb8" stroke-opacity="1" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" transform="matrix(0.992238,-0.052001,0.0527044,1.00566,78.621,61.8896)"
+font-family="Sans Serif" font-size="9" font-weight="400" font-style="normal"
+>
+</g>
+
+<g fill="url(#gradient17)" stroke="none" transform="matrix(0.992238,-0.052001,0.0527044,1.00566,78.621,61.8896)"
+font-family="Sans Serif" font-size="9" font-weight="400" font-style="normal"
+>
+<path vector-effect="none" fill-rule="evenodd" d="M-9.5,0 C-9.5,-14.6 9.5,-14.6 9.5,0 C9.5,14.6 -9.5,14.6 -9.5,0 "/>
+</g>
+
+<g fill="#173b40" fill-opacity="1" stroke="none" transform="matrix(0.992238,-0.052001,0.0527044,1.00566,78.621,61.8896)"
+font-family="Sans Serif" font-size="9" font-weight="400" font-style="normal"
+>
+<ellipse cx="0" cy="-1.7" rx="7.3" ry="8.2"/>
+</g>
+
+<g fill="#ffffff" fill-opacity="1" stroke="none" transform="matrix(0.992238,-0.052001,0.0527044,1.00566,78.621,61.8896)"
+font-family="Sans Serif" font-size="9" font-weight="400" font-style="normal"
+>
+<circle cx="-3.5" cy="-5" r="3.6"/>
+</g>
+
+<g fill="#ffffff" fill-opacity="1" stroke="none" transform="matrix(0.992238,-0.052001,0.0527044,1.00566,78.621,61.8896)"
+font-family="Sans Serif" font-size="9" font-weight="400" font-style="normal"
+>
+<circle cx="4.2" cy="2.3" r="1.75"/>
+</g>
+
+<g fill="#aff9b9" fill-opacity="1" stroke="none" transform="matrix(0.992238,-0.052001,0.0527044,1.00566,78.621,61.8896)"
+font-family="Sans Serif" font-size="9" font-weight="400" font-style="normal"
+>
+<circle cx="-4" cy="7" r="1.1"/>
+</g>
+
+<g fill="url(#gradient18)" stroke="#ff8fb8" stroke-opacity="1" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" transform="matrix(0.992238,-0.052001,0.0527044,1.00566,78.621,61.8896)"
+font-family="Sans Serif" font-size="9" font-weight="400" font-style="normal"
+>
+</g>
+
+<g fill="none" stroke="#173b40" stroke-opacity="1" stroke-width="2.05" stroke-linecap="round" stroke-linejoin="round" transform="matrix(0.992238,-0.052001,0.0527044,1.00566,78.621,61.8896)"
+font-family="Sans Serif" font-size="9" font-weight="400" font-style="normal"
+>
+<path vector-effect="none" fill-rule="evenodd" d="M-9.5,0 C-9.5,-14.6 9.5,-14.6 9.5,0 C9.5,14.6 -9.5,14.6 -9.5,0 "/>
+</g>
+
+<g fill="url(#gradient19)" stroke="#ff8fb8" stroke-opacity="1" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" transform="matrix(0.958684,-0.0502425,0.0502425,0.958684,-1.23901,5.51191)"
+font-family="Sans Serif" font-size="9" font-weight="400" font-style="normal"
+>
+</g>
+
+<g fill="#dc567e" fill-opacity="1" stroke="none" transform="matrix(0.958684,-0.0502425,0.0502425,0.958684,59.8493,70.5639)"
+font-family="Sans Serif" font-size="9" font-weight="400" font-style="normal"
+>
+<path vector-effect="none" fill-rule="evenodd" d="M-3.5,0 C-4,-2.7 4,-2.7 3.5,0 C1.16667,4 -1.16667,4 -3.5,0 "/>
+</g>
+
+<g fill="none" stroke="#443152" stroke-opacity="1" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" transform="matrix(0.958684,-0.0502425,0.0502425,0.958684,59.8493,70.5639)"
+font-family="Sans Serif" font-size="9" font-weight="400" font-style="normal"
+>
+<path vector-effect="none" fill-rule="evenodd" d="M-7,5 C-4.33333,9 -2,9 0,5 C2,9 4.33333,9 7,5 "/>
+</g>
+
+<g fill="url(#gradient20)" stroke="#ff8fb8" stroke-opacity="1" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" transform="matrix(0.958684,-0.0502425,0.0502425,0.958684,-1.23901,5.51191)"
+font-family="Sans Serif" font-size="9" font-weight="400" font-style="normal"
+>
+</g>
+
+<g fill="none" stroke="#000000" stroke-opacity="1" stroke-width="1" stroke-linecap="square" stroke-linejoin="bevel" transform="matrix(0.96,0,0,0.96,2.4,2.4)"
+font-family="Sans Serif" font-size="9" font-weight="400" font-style="normal"
+>
+</g>
+
+<g fill="url(#gradient21)" stroke="#443152" stroke-opacity="1" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" transform="matrix(0.96,0,0,0.96,2.4,2.4)"
+font-family="Sans Serif" font-size="9" font-weight="400" font-style="normal"
+>
+<ellipse cx="35" cy="98" rx="11" ry="8.5"/>
+</g>
+
+<g fill="url(#gradient22)" stroke="#443152" stroke-opacity="1" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" transform="matrix(0.96,0,0,0.96,2.4,2.4)"
+font-family="Sans Serif" font-size="9" font-weight="400" font-style="normal"
+>
+<polyline fill="none" vector-effect="none" points="32,103 32,106 " />
+<polyline fill="none" vector-effect="none" points="38,103 38,106 " />
+</g>
+
+<g fill="url(#gradient23)" stroke="#443152" stroke-opacity="1" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" transform="matrix(0.96,0,0,0.96,2.4,2.4)"
+font-family="Sans Serif" font-size="9" font-weight="400" font-style="normal"
+>
+<ellipse cx="85" cy="98" rx="11" ry="8.5"/>
+</g>
+
+<g fill="url(#gradient24)" stroke="#443152" stroke-opacity="1" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" transform="matrix(0.96,0,0,0.96,2.4,2.4)"
+font-family="Sans Serif" font-size="9" font-weight="400" font-style="normal"
+>
+<polyline fill="none" vector-effect="none" points="82,103 82,106 " />
+<polyline fill="none" vector-effect="none" points="88,103 88,106 " />
+</g>
+</g>
+</svg>

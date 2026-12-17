@@ -13,7 +13,27 @@
     outline: none;
 }
 
-QMainWindow, QDialog { background: transparent; }
+QMainWindow { background: transparent; }
+QDialog, QMessageBox { background-color: ${white}; color: ${ink}; }
+QDialog QLabel, QDialog QCheckBox, QDialog QTextBrowser { color: ${ink}; }
+QDialog QDialogButtonBox QPushButton, QDialog#Confirmation QPushButton {
+    min-height: 42px; padding: 0 16px; border-radius: 14px;
+    background: ${neutral_bg}; color: ${ink}; border: 2px solid ${neutral_bg};
+    font-weight: 800; font-size: 14px;
+}
+QDialog#Confirmation QPushButton:hover, QDialog QDialogButtonBox QPushButton:hover {
+    background: ${divider}; border-color: ${lavender};
+}
+QDialog#Confirmation QPushButton[action="danger"] {
+    background: ${danger_fg}; color: ${white}; border-color: ${danger_fg};
+}
+QDialog#Confirmation QPushButton[action="primary"] {
+    background: ${amethyst}; color: ${white}; border-color: ${amethyst};
+}
+QDialog#Confirmation QPushButton[action]:hover { background: ${ink}; border-color: ${ink}; }
+QDialog#Confirmation QPushButton:focus, QDialog QDialogButtonBox QPushButton:focus {
+    border-color: ${sky};
+}
 QToolTip {
     background: ${white}; color: ${ink}; border: 1px solid ${field_border};
     border-radius: 8px; padding: 6px 10px; font-size: 13px;
@@ -81,8 +101,8 @@ QPushButton[variant="danger"]:hover { border-color: ${danger}; }
 
 /* ── Segmented control (dorinha_ui.widgets.SegmentedControl) ─────────── */
 #SegmentedControl {
-    background: rgba(255, 255, 255, 153);
-    border: 1px solid rgba(255, 255, 255, 242);
+    background: ${neutral_bg};
+    border: 1px solid ${divider};
     border-radius: 24px;
 }
 #SegmentedControl QPushButton {
@@ -96,10 +116,10 @@ QPushButton[variant="danger"]:hover { border-color: ${danger}; }
 #SegmentedControl QPushButton:hover:!checked { background: rgba(255, 255, 255, 200); }
 #SegmentedControl QPushButton:checked {
     color: ${white};
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
-        stop:0 ${grad_0}, stop:0.5 ${grad_1}, stop:1 ${grad_2});
+    background: ${amethyst};
 }
 #SegmentedControl QPushButton:focus { border: 2px solid ${sky}; }
+QPushButton[variant="danger"]:focus, QPushButton[variant="link"]:focus { border: 2px solid ${sky}; }
 
 /* ── AI review box ────────────────────────────────────────────────────── */
 #ReviewBox {

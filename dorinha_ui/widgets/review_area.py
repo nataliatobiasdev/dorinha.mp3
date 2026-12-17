@@ -1,4 +1,4 @@
-"""Área de revisão agêntica: liga/desliga, abas por provedor (Gemini, DeepSeek) e tutoriais."""
+"""Revisão com IA: liga/desliga, abas por provedor (Gemini, DeepSeek) e tutoriais."""
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
@@ -30,6 +30,7 @@ class TutorialDialog(QDialog):
         view.setStyleSheet("QTextBrowser { background: #FFFFFF; border: none; font-size: 14px; }")
         lay.addWidget(view)
         buttons = QDialogButtonBox(QDialogButtonBox.Close)
+        buttons.button(QDialogButtonBox.Close).setText("Fechar")
         buttons.rejected.connect(self.reject)
         lay.addWidget(buttons)
 
@@ -47,8 +48,8 @@ class ReviewArea(QWidget):
         rb = QVBoxLayout(self)
         rb.setContentsMargins(18, 16, 18, 16)
         rb.setSpacing(12)
-        self.review = ToggleRow("Área de revisão agêntica",
-                                "Opcional. A IA revisa a pontuação e a coesão. Só o texto é usado, nunca o áudio.")
+        self.review = ToggleRow("Revisão com IA",
+                                "Envia a transcrição e dados técnicos para revisão. O áudio fica no computador.")
         self.review.toggled.connect(self._on_toggle)
         rb.addWidget(self.review)
 
@@ -104,13 +105,13 @@ class ReviewArea(QWidget):
             key.textChanged.connect(lambda t, b=save: b.setEnabled(bool(t.strip())))
             save.setEnabled(False)
             self.keys[pid], self.save_buttons[pid] = key, save
-            row.addWidget(Field("Chave da API", box, "Fica salva no Windows, só para este usuário."), 3)
+            row.addWidget(Field("Chave da API", box, "Salva no Windows para este usuário."), 3)
         if pid in DEFAULT_MODELS:
             model = QLineEdit(DEFAULT_MODELS[pid])
             model.setPlaceholderText(DEFAULT_MODELS[pid])
             model.textChanged.connect(self.changed)
             self.models[pid] = model
-            row.addWidget(Field("Modelo", model, "Veja as opções em “Como configurar”."), 2)
+            row.addWidget(Field("Modelo", model, "Veja “Como configurar”."), 2)
         lay.addLayout(row)
         return page
 
@@ -153,5 +154,5 @@ class ReviewArea(QWidget):
         if not self.isChecked():
             return None
         if not self.key():
-            return f"Informe a chave do {dict(PROVIDERS)[self.provider()]} ou desligue a revisão."
+            return f"Informe a chave do {dict(PROVIDERS)[self.provider()]} ou desative a revisão."
         return None

@@ -51,7 +51,9 @@ import os
 import time
 
 from PySide6.QtCore import QObject, QThread, QTimer, Signal, Slot
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtWidgets import QApplication
+
+from dorinha_ui.widgets.confirmation import Confirmation
 
 import credentials
 import recycle
@@ -199,14 +201,12 @@ class Controller(QObject):
 
     def confirm_review(self, provider: str) -> bool:
         name = {'gemini': 'ao Google (Gemini)', 'deepseek': 'ao DeepSeek'}[provider]
-        box = QMessageBox(self.win)
-        box.setIcon(QMessageBox.Question)
-        box.setWindowTitle(f'Enviar texto {name}?')
-        box.setText(f'O áudio fica no seu computador. Só o texto da transcrição vai {name} para revisar.')
-        send = box.addButton('Enviar e transcrever', QMessageBox.AcceptRole)
-        box.addButton('Cancelar', QMessageBox.RejectRole)
-        box.exec()
-        return box.clickedButton() is send
+        return Confirmation.ask(
+            self.win, 'Enviar para revisão com IA?',
+            f'A Dorinha enviará a transcrição e os dados técnicos de qualidade {name}. '
+            'O áudio fica no computador.',
+            'Transcrever e revisar', destructive=False,
+        )
 
     @Slot(dict)
     def start(self, job: dict):

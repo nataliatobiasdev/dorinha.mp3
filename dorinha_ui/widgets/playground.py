@@ -1,33 +1,26 @@
-"""Cartão da tela de progresso: a carinha da Dorinha pensando, com emojis saindo da cabeça."""
+"""Responsive stage for the progress animation."""
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QHBoxLayout
 
+from .. import tokens as T
 from .surfaces import GlassCard
 from .thinking import ThinkingDorinha
 
 
 class Playground(GlassCard):
-    """Mostra a Dorinha mudando de expressão enquanto a transcrição roda. Sem texto."""
-
     def __init__(self, parent=None):
-        super().__init__(parent, radius=20, shadow=False)
-        self.setAccessibleName("Dorinha pensando enquanto transcreve")
+        super().__init__(parent, radius=T.RADIUS["inner"], shadow=False)
         lay = QHBoxLayout(self)
-        lay.setContentsMargins(16, 8, 16, 8)
-        self.dorinha = ThinkingDorinha(300)
+        lay.setContentsMargins(0, 0, 0, 0)
+        self.dorinha = ThinkingDorinha(420)
         lay.addStretch(1)
-        lay.addWidget(self.dorinha, 0, Qt.AlignCenter)
+        lay.addWidget(self.dorinha, 6)
         lay.addStretch(1)
+        self.setMaximumHeight(self.dorinha.maximumHeight())
 
     def start(self):
-        self.dorinha._t = 0.0
-        self.dorinha.start()
+        self.dorinha.restart()
 
     def stop(self):
         self.dorinha.stop()
-
-    def hideEvent(self, e):
-        self.stop()
-        super().hideEvent(e)

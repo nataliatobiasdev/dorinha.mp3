@@ -18,7 +18,7 @@ FILES = [
     ("audio_melhorado.wav", "Áudio tratado", "main"),
     ("transcricao_original.txt", "Transcrição original", "tech"),
     ("audio_original.wav", "Áudio extraído", "tech"),
-    ("amostras", "Amostras: início, meio e fim", "tech"),
+    ("amostras", "Amostras do áudio", "tech"),
     ("diagnostico_audio.json", "Diagnóstico do áudio", "tech"),
     ("segmentos.jsonl", "Confiança por segmento", "tech"),
     ("confianca_transcricao.json", "Indicadores da transcrição", "tech"),

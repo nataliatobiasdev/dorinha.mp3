@@ -10,7 +10,7 @@ from ..theme import qcolor, reduced_motion
 
 
 class ToggleSwitch(QAbstractButton):
-    """52×30 switch. OFF: grey track. ON: violet→blue gradient. Knob springs (OutBack, 250 ms)."""
+    """52×30 switch. OFF: grey track. ON: violet→blue gradient. Smooth knob movement."""
 
     def __init__(self, parent=None, checked: bool = False):
         super().__init__(parent)
@@ -21,7 +21,7 @@ class ToggleSwitch(QAbstractButton):
         self._pos = 1.0 if checked else 0.0
         self._anim = QPropertyAnimation(self, b"knob", self)
         self._anim.setDuration(T.MOTION["base_ms"])
-        self._anim.setEasingCurve(QEasingCurve.OutBack)
+        self._anim.setEasingCurve(QEasingCurve.InOutCubic)
         self.toggled.connect(self._animate)
 
     def sizeHint(self):
@@ -38,10 +38,10 @@ class ToggleSwitch(QAbstractButton):
 
     def _animate(self, on: bool):
         end = 1.0 if on else 0.0
+        self._anim.stop()
         if reduced_motion():
             self._set_knob(end)
             return
-        self._anim.stop()
         self._anim.setStartValue(self._pos)
         self._anim.setEndValue(end)
         self._anim.start()
@@ -90,6 +90,7 @@ class ToggleRow(QWidget):
         if hint:
             h = QLabel(hint)
             h.setProperty("role", "hint")
+            h.setWordWrap(True)
             text.addWidget(h)
         lay.addLayout(text, 1)
         self.setCursor(Qt.PointingHandCursor)

@@ -24,7 +24,7 @@ class PrimaryButton(QPushButton):
         self._shift = 0.0
         self._shimmer = QVariantAnimation(self, startValue=0.0, endValue=1.0, duration=T.MOTION["shimmer_ms"])
         self._shimmer.setEasingCurve(QEasingCurve.InOutSine)
-        self._shimmer.setLoopCount(-1)
+        self._shimmer.setLoopCount(1)
         self._shimmer.valueChanged.connect(self._on_shift)
         self._shadow = QGraphicsDropShadowEffect(self)
         self._apply_shadow("primary")
@@ -60,6 +60,11 @@ class PrimaryButton(QPushButton):
         self._apply_shadow("primary")
         self.update()
         super().leaveEvent(e)
+
+    def hideEvent(self, e):
+        self._shimmer.stop()
+        self._shift = 0.0
+        super().hideEvent(e)
 
     def changeEvent(self, e):
         super().changeEvent(e)

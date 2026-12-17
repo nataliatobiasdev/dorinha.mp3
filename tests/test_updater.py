@@ -204,7 +204,7 @@ class ControllerUpdateTest(unittest.TestCase):
             self.assertTrue(self.wait(lambda: self.ctrl.update_dialog is not None))
             self.ctrl.update_dialog.go.click()
             self.assertTrue(self.wait(lambda: self.ctrl.update_dialog.go.isEnabled()))
-            self.assertEqual(self.ctrl.update_dialog.go.text(), 'Tentar de novo')
+            self.assertEqual(self.ctrl.update_dialog.go.text(), 'Tentar novamente')
         install.assert_not_called()
 
     def test_busy_blocks_update(self):

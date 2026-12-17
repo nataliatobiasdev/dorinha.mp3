@@ -58,7 +58,7 @@ class DropZone(QWidget):
         self.setCursor(Qt.PointingHandCursor)
         self.setFocusPolicy(Qt.StrongFocus)
         self.setAccessibleName("Escolher vídeo ou áudio")
-        self.setMinimumHeight(120)
+        self.setMinimumHeight(104)
         self._path = ""
         self._hover = False
         lay = QHBoxLayout(self)
@@ -69,9 +69,11 @@ class DropZone(QWidget):
         col = QVBoxLayout()
         col.setSpacing(4)
         self.title = QLabel()
+        self.title.setTextFormat(Qt.PlainText)
         self.title.setProperty("role", "h2")
         self.title.setStyleSheet("font-size: 19px;")
         self.sub = QLabel()
+        self.sub.setWordWrap(True)
         self.sub.setProperty("role", "hint")
         self.sub.setStyleSheet("font-size: 14px;")
         col.addStretch(1)
@@ -85,7 +87,7 @@ class DropZone(QWidget):
         self._refresh()
 
     def sizeHint(self):
-        return QSize(560, 150)
+        return QSize(560, 130)
 
     # ── state ──
     def path(self) -> str:
@@ -104,11 +106,11 @@ class DropZone(QWidget):
             self.title.setText(self._elide(p.name))
             self.title.setToolTip(str(p))
             size = human_size(p.stat().st_size) if p.exists() else "arquivo não encontrado"
-            self.sub.setText(f"{size} · arraste outro arquivo para trocar")
+            self.sub.setText(f"{size} · arquivo selecionado")
         else:
-            self.title.setText("Arraste o vídeo ou áudio aqui")
+            self.title.setText("Arraste um vídeo ou áudio aqui")
             self.title.setToolTip("")
-            self.sub.setText("ou clique para procurar no PC · do Drive, baixe antes")
+            self.sub.setText("Ou clique para escolher um arquivo do computador.")
         self.change.setVisible(has)
         self.update()
 

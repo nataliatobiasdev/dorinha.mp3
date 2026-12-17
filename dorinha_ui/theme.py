@@ -111,7 +111,7 @@ def reduced_motion() -> bool:
         try:
             import ctypes
             SPI_GETCLIENTAREAANIMATION = 0x1042
-            enabled = ctypes.c_bool(True)
+            enabled = ctypes.c_int(1)
             ctypes.windll.user32.SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, ctypes.byref(enabled), 0)
             return not enabled.value
         except Exception:

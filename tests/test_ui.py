@@ -174,6 +174,40 @@ class WindowTest(unittest.TestCase):
         self.assertIn('Não foi possível concluir', w.demand_view.banner.text())
 
 
+class ConfirmationTest(unittest.TestCase):
+    def test_dialog_overrides_dark_background_and_preserves_plain_text(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtGui import QColor, QPalette
+        from dorinha_ui.widgets.confirmation import Confirmation
+        box = Confirmation(None, "Excluir?", "Pasta <aula> & material", "Mover para a Lixeira")
+        palette = box.palette()
+        palette.setColor(QPalette.Window, QColor("#111111"))
+        box.setPalette(palette)
+        box.show()
+        QApplication.processEvents()
+        self.assertEqual(box.grab().toImage().pixelColor(5, 5), QColor("#ffffff"))
+        self.assertEqual(box.body.textFormat(), Qt.PlainText)
+        self.assertEqual(box.body.palette().color(QPalette.WindowText), QColor("#2D2544"))
+        self.assertTrue(box.cancel.isDefault())
+        box.close()
+
+    def test_escape_and_return_cancel_by_default_and_confirm_is_explicit(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        from dorinha_ui.widgets.confirmation import Confirmation
+        for key in (Qt.Key_Escape, Qt.Key_Return):
+            box = Confirmation(None, "Interromper?", "A tarefa está em andamento.", "Interromper")
+            box.show()
+            QApplication.processEvents()
+            QTest.keyClick(box, key)
+            self.assertFalse(box.isVisible())
+            self.assertEqual(box.result(), Confirmation.DialogCode.Rejected)
+        box = Confirmation(None, "Enviar para revisão?", "O áudio fica no computador.", "Enviar", destructive=False)
+        box.show()
+        box.confirm.click()
+        self.assertEqual(box.result(), Confirmation.DialogCode.Accepted)
+
+
 class ControllerTest(unittest.TestCase):
     def test_full_flow_with_fake_pipeline(self):
         with tempfile.TemporaryDirectory() as tmp:

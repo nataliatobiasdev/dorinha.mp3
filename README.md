@@ -4,7 +4,15 @@
 
 A Dorinha transforma em texto vídeos e áudios em português de palestras, aulas, reuniões e entrevistas, direto no seu computador. A transcrição usa o Whisper localmente: **o áudio nunca sai da sua máquina**. O texto sai corrido, em parágrafos e com pontuação ajustada no próprio computador. Se quiser, uma IA (Gemini ou DeepSeek) pode revisar o texto e avaliar a qualidade da transcrição.
 
-![Página da demanda com selo de qualidade](docs/screens/5-demanda-ressalvas.png)
+## Novidades da versão 0.4.1
+
+A Dorinha ganhou um novo desenho, com olhos verdes, patinhas e bigodes em forma de ondas sonoras. O mesmo rosto aparece no ícone, na barra lateral, no progresso, nos resultados e na janela de atualização.
+
+As confirmações de fechamento, interrupção, exclusão e envio para revisão têm fundo claro e texto escuro, inclusive quando o Windows usa o tema escuro. Pressione **Esc** para cancelar.
+
+Na tela de progresso, ela pisca, movimenta as orelhas e muda de expressão aos poucos. As ondas laterais são decorativas. A barra e a porcentagem indicam o progresso real. O resumo da transcrição agora aparece antes dos arquivos e destaca os trechos que merecem conferência.
+
+![Resumo da transcrição com trechos para conferir](docs/screens/5-demanda-ressalvas.png)
 
 ## Baixar
 
@@ -14,12 +22,12 @@ Esse link sempre entrega a versão mais recente. Também dá para ver todas as v
 
 - Windows 10 ou 11, 64 bits.
 - Não precisa de permissão de administrador nem de Python: tudo vem no instalador.
-- Na primeira vez que você usa cada modelo, a Dorinha baixa esse modelo da internet (de cerca de 75 MB a 3 GB, conforme o modelo).
+- Na primeira vez que você usa cada modelo, a Dorinha baixa esse modelo da internet (de cerca de 1,5 GB a 3 GB, conforme o modelo).
 - Se o Windows mostrar "O Windows protegeu o computador", clique em **Mais informações** → **Executar assim mesmo**. O aviso aparece porque o instalador ainda não tem assinatura digital.
 
 ### Atualizar a Dorinha
 
-A partir da versão 0.4.0, a Dorinha se atualiza sozinha pela última release do GitHub:
+Desde a versão 0.4.0, a Dorinha procura atualizações no GitHub. Você escolhe quando instalar.
 
 - Ao abrir, ela procura uma versão nova (no máximo uma vez por dia). Se houver, aparece o botão **Atualizar para X** no rodapé da barra lateral. Você também pode clicar em **Procurar atualização** ali.
 - O botão mostra as novidades. Em **Atualizar agora**, ela baixa o instalador, confere o tamanho e o SHA-256 publicado pelo GitHub, fecha, instala em modo silencioso e abre de novo já atualizada.
@@ -27,13 +35,13 @@ A partir da versão 0.4.0, a Dorinha se atualiza sozinha pela última release do
 - Demandas, modelos baixados e chaves de API ficam onde estão.
 - A única coisa enviada é uma consulta pública ao GitHub. Para desligar a procura automática, desmarque a opção na janela de atualização.
 
-Quem está na 0.3.3 ou antes precisa instalar a 0.4.0 uma vez pelo link acima. Daí em diante, é pelo botão.
+Quem está na 0.3.3 ou antes precisa instalar a versão mais recente uma vez pelo link acima. Daí em diante, é pelo botão.
 
 ## Como usar
 
-1. **Arraste o vídeo ou áudio** para a área "Arraste o vídeo ou áudio aqui", ou clique nela para escolher o arquivo. Ela aceita MP4, MKV, MOV, AVI, WEBM, MP3, M4A, WAV, FLAC, OGG, AAC, WMA e OPUS. Se o arquivo estiver no Google Drive, baixe-o antes.
+1. **Arraste o vídeo ou áudio** para a área "Arraste um vídeo ou áudio aqui", ou clique nela para escolher o arquivo. Ela aceita MP4, MKV, MOV, AVI, WEBM, MP3, M4A, WAV, FLAC, OGG, AAC, WMA e OPUS. Se o arquivo estiver no Google Drive, baixe-o antes.
 2. Em **Salvar em**, escolha a pasta onde as transcrições vão ficar. O padrão é Documentos.
-3. Escolha o **Modelo**:
+3. Escolha o **Modelo de transcrição**.
 
    | Modelo | Quando usar |
    |---|---|
@@ -43,8 +51,8 @@ Quem está na 0.3.3 ou antes precisa instalar a 0.4.0 uma vez pelo link acima. D
 
    Na primeira vez que você usa um modelo, a Dorinha baixa esse modelo da internet: cerca de 1,5 GB (`medium`), 3 GB (`large-v3`) ou 1,6 GB (`large-v3-turbo`).
 
-4. Se quiser, ligue a **Área de revisão agêntica** e escolha Gemini ou DeepSeek (veja [abaixo](#área-de-revisão-agêntica-opcional)).
-5. Escolha o modo de **Tratamento do áudio** (veja [abaixo](#tratamento-do-áudio)).
+4. Escolha o modo de [**Tratamento do áudio**](#tratamento-do-áudio).
+5. Se quiser, ative a [**Revisão com IA**](#revisão-com-ia-opcional) e escolha Gemini ou DeepSeek.
 6. Clique em **Transcrever** (ou **Transcrever e revisar**).
 
 ![Formulário pronto para transcrever](docs/screens/3-pronto.png)
@@ -63,7 +71,7 @@ Durante o trabalho, a tela mostra a etapa atual, a porcentagem total e o tempo d
 
 A Dorinha só limpa o ruído e ajusta o volume quando o áudio precisa. Quando não precisa, essas etapas aparecem como puladas. A revisão também aparece como pulada se estiver desligada.
 
-Enquanto isso, a carinha da Dorinha vai mudando de expressão: pensativa, curiosa, feliz e concentrada. Se o Windows estiver com as animações desligadas (Configurações > Acessibilidade > Efeitos visuais), ela fica parada.
+Para manter a mascote parada, desative os efeitos de animação nas configurações de acessibilidade do Windows antes de abrir a Dorinha. Também é possível definir a variável de ambiente `DORINHA_REDUCED_MOTION=1`. As etapas, a porcentagem e o relógio continuam funcionando.
 
 ![Progresso em 7 etapas](docs/screens/4-progresso.png)
 
@@ -74,15 +82,15 @@ Cada transcrição vira uma **demanda**: uma pasta própria, com data e nome do 
 - **Selo de qualidade** (só com a revisão ligada):
   - **Aprovada**: a revisão não encontrou problemas.
   - **Com ressalvas**: há trechos para conferir com o áudio.
-  - **Confira o áudio**: a transcrição pode estar comprometida. O texto revisado vem mesmo assim, com os trechos para conferir.
+  - **Confira o áudio**: a transcrição pode estar comprometida. Se a revisão online foi concluída, o texto revisado também fica disponível.
 - **Arquivos** principais: o documento Word, o texto revisado, o texto corrido, o texto com marcações de tempo e o áudio tratado.
-- **Resumo da missão**: um painel com o que a demanda conquistou, montado a partir dos arquivos que a Dorinha já grava:
-  - quanto tempo de fala virou quantas palavras e as etapas concluídas;
-  - quanto da fala detectada virou texto, a confiança média do Whisper, o ritmo da fala (palavras por minuto) e a velocidade da transcrição;
-  - um gráfico da confiança minuto a minuto, com os minutos que merecem uma ouvida marcados em rosa (passe o mouse para ver cada minuto);
-  - o que a Dorinha notou no áudio e o que fez para tratá-lo;
+- **Resumo e detalhes da transcrição** mostram os dados registrados durante o processamento.
+  - duração do áudio, total de palavras e etapas concluídas,
+  - quanto da fala detectada virou texto, a confiança média do Whisper, o ritmo da fala (palavras por minuto) e a velocidade da transcrição,
+  - um gráfico da confiança minuto a minuto, com os minutos de menor confiança marcados em rosa (passe o mouse para ver cada minuto),
+  - problemas de áudio identificados e filtros aplicados,
   - a nota da revisão da IA e os primeiros trechos marcados para conferir.
-  O painel aparece nas demandas concluídas, com a Dorinha feliz. Se a demanda terminou com erro, aparece a Dorinha triste com o motivo do erro (o detalhe completo fica em `erro.txt`). Uma transcrição que você interrompeu não conta como erro. A confiança do Whisper é um indicador para comparar trechos, não uma porcentagem de acerto.
+  A Dorinha sorri quando a transcrição termina sem alertas. Ela fica atenta quando há ressalvas ou minutos com baixa confiança e preocupada em caso de erro. O painel de erro mostra a causa e orienta como tentar novamente. Consulte `erro.txt` para ver os detalhes. Uma transcrição que você interrompeu não conta como erro. A confiança do Whisper é um indicador para comparar trechos, não uma porcentagem de acerto.
 - **Detalhes técnicos**: o diagnóstico do áudio, as amostras de cinco pontos da gravação, a confiança por segmento, a avaliação da IA e os tempos de cada etapa.
 - Botões **Abrir documento** e **Abrir pasta**.
 
@@ -120,14 +128,14 @@ No formulário, **Tratamento do áudio** tem três opções:
 
 Eco da sala não tem remoção confiável sem IA de áudio; ele só é sinalizado.
 
-## Área de revisão agêntica (opcional)
+## Revisão com IA (opcional)
 
-A revisão vem **desligada**. Ligada, a Dorinha envia **só o texto corrido** (nunca o áudio) para a IA escolhida, que corrige pontuação e grafia, organiza os parágrafos, aponta trechos sem coesão e dá o selo de qualidade. Antes de enviar, a Dorinha pede a sua confirmação. Cada aba tem um botão **Como configurar** com o passo a passo.
+A revisão vem **desligada**. Ligada, a Dorinha envia **a transcrição e dados técnicos de qualidade** (como indicadores de confiança e filtros aplicados) para a IA escolhida, que corrige pontuação e grafia, organiza os parágrafos, aponta trechos sem coesão e dá o selo de qualidade. Antes de enviar, a Dorinha pede a sua confirmação. Cada aba tem um botão **Como configurar** com o passo a passo.
 
 - **Gemini (primeira aba):** grátis e sem cartão, pelo [Google AI Studio](https://aistudio.google.com/apikey). O plano gratuito tem limites por minuto e por dia, por projeto. A cota diária renova à meia-noite do horário do Pacífico. Seus limites aparecem em [aistudio.google.com/rate-limit](https://aistudio.google.com/rate-limit). Ao bater o limite por minuto, a Dorinha espera e tenta de novo. No plano gratuito, o Google pode usar o texto enviado para melhorar os produtos dele.
 - **DeepSeek:** pago por uso, com saldo pré-pago (detalhes abaixo).
 
-Sem a revisão, nada vai para a internet além do download dos modelos.
+Com a revisão desativada, a transcrição fica no computador. O download de modelos e a consulta de atualizações ainda podem usar a internet.
 
 ### DeepSeek
 
@@ -151,7 +159,7 @@ O custo é baixo: uma palestra de uma hora costuma custar alguns centavos de dó
    3. Dê um nome, por exemplo `Dorinha`, e confirme.
 4. **Copie a chave na hora.** Ela começa com `sk-`, e a DeepSeek mostra a chave completa uma única vez. Se perder, apague essa chave e crie outra.
 5. Na Dorinha:
-   1. Ligue a **Área de revisão agêntica** e escolha a aba **DeepSeek**.
+   1. Ligue a **Revisão com IA** e escolha a aba **DeepSeek**.
    2. Cole a chave em **Chave da API**.
    3. Clique em **Salvar**.
 
@@ -170,7 +178,7 @@ O custo é baixo: uma palestra de uma hora costuma custar alguns centavos de dó
 | `transcricao.txt` | Texto corrido, em parágrafos, normalizado no computador |
 | `transcricao_com_tempos.txt` | Transcrição em blocos com marcações de tempo `[mm:ss]` |
 | `transcricao_original.txt` | Texto bruto do Whisper, um trecho por linha |
-| `texto_normalizado.txt` | Texto revisado. Só existe quando a revisão não reprova o texto. |
+| `texto_normalizado.txt` | Texto devolvido pela revisão online, inclusive quando há alertas. Ausente se a revisão foi desativada, ignorada ou falhou antes de devolver o texto. |
 | `audio_original.wav` | Áudio extraído do vídeo |
 | `audio_melhorado.wav` | Áudio tratado. Só existe quando algum tratamento foi aplicado; sem tratamento, a transcrição usa o áudio extraído. |
 | `amostras/` | Trechos de até 15 s em cinco pontos da gravação |

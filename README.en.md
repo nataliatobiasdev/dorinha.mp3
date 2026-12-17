@@ -6,7 +6,15 @@ Dorinha is a free Windows app that turns videos and audio recordings of lectures
 
 > Dorinha is made for **Portuguese-language recordings**: transcription is set to Portuguese, and the interface is in Brazilian Portuguese.
 
-![Demand page with quality badge](docs/screens/5-demanda-ressalvas.png)
+## What’s new in 0.4.1
+
+Dorinha has a new look, with green eyes, tiny paws and sound-wave whiskers. The app icon, sidebar, progress screen, results and update dialog now share the same artwork.
+
+Confirmation dialogs for closing, stopping, deleting and sending text for review use dark text on a light background, even in Windows dark mode. Press **Esc** to cancel.
+
+During transcription, Dorinha blinks, perks up her ears and gradually changes expression. The waves beside her are decorative. The progress bar and percentage track the actual job. The summary now appears above the files and highlights passages that need a second listen.
+
+![Transcription summary with passages to check](docs/screens/5-demanda-ressalvas.png)
 
 ## Download
 
@@ -16,12 +24,12 @@ This link always gives you the latest version. You can see every version and its
 
 - Windows 10 or 11, 64-bit.
 - No admin rights and no Python needed: everything comes with the installer.
-- The first time you use each model, Dorinha downloads it from the internet (about 75 MB to 3 GB, depending on the model).
+- The first time you use each model, Dorinha downloads it from the internet (about 1.5 GB to 3 GB, depending on the model).
 - If Windows says "Windows protected your PC", click **More info** → **Run anyway**. The warning shows up because the installer is not code-signed yet.
 
 ### Updating Dorinha
 
-Starting with version 0.4.0, Dorinha updates itself from the latest GitHub release:
+Since version 0.4.0, Dorinha checks GitHub for updates. You choose when to install them.
 
 - When it opens, it looks for a new version (at most once a day). If there is one, an **Atualizar para X** button shows up at the bottom of the sidebar. You can also click **Procurar atualização** there.
 - The button shows the release notes. On **Atualizar agora**, it downloads the installer, checks its size and the SHA-256 published by GitHub, closes, installs silently and opens again, already updated.
@@ -29,13 +37,13 @@ Starting with version 0.4.0, Dorinha updates itself from the latest GitHub relea
 - Demands, downloaded models and API keys stay where they are.
 - The only thing sent is a public request to GitHub. To turn off the automatic check, untick the option in the update window.
 
-If you are on 0.3.3 or earlier, install 0.4.0 once from the link above. From then on, use the button.
+If you are on 0.3.3 or earlier, install the latest version once from the link above. From then on, use the button.
 
 ## How to use
 
-1. **Drag the video or audio file** onto the drop area ("Arraste o vídeo ou áudio aqui"), or click it to choose the file. It accepts MP4, MKV, MOV, AVI, WEBM, MP3, M4A, WAV, FLAC, OGG, AAC, WMA and OPUS. If the file is on Google Drive, download it first.
+1. **Drag the video or audio file** onto the drop area ("Arraste um vídeo ou áudio aqui"), or click it to choose the file. It accepts MP4, MKV, MOV, AVI, WEBM, MP3, M4A, WAV, FLAC, OGG, AAC, WMA and OPUS. If the file is on Google Drive, download it first.
 2. Under **Salvar em** (Save to), choose where transcripts are saved. The default is Documents.
-3. Pick a **Modelo** (model):
+3. Choose a **Modelo de transcrição** (transcription model).
 
    | Model | When to use it |
    |---|---|
@@ -46,8 +54,8 @@ If you are on 0.3.3 or earlier, install 0.4.0 once from the link above. From the
    The first time you use a model, Dorinha downloads it: about 1.5 GB (`medium`), 3 GB (`large-v3`) or 1.6 GB (`large-v3-turbo`).
 
 4. Pick the **Tratamento do áudio** (audio treatment) mode. See [below](#audio-treatment).
-5. If you want, turn on the **Área de revisão agêntica** (AI review area) and choose Gemini or DeepSeek. See [below](#ai-review-area-optional).
-6. Click **Transcrever** (Transcribe).
+5. If you want, turn on the **Revisão com IA** (AI review area) and choose Gemini or DeepSeek. See [below](#ai-review-area-optional).
+6. Click **Transcrever** (Transcribe) or **Transcrever e revisar** (Transcribe and review).
 
 ![Form ready to transcribe](docs/screens/3-pronto.png)
 
@@ -65,7 +73,7 @@ While it works, the screen shows the current step, the total percentage and the 
 
 Dorinha only cleans up noise and adjusts the volume when the audio needs it. When it doesn't, those steps show as skipped. The review step also shows as skipped when it is turned off.
 
-Meanwhile, Dorinha's face changes expression: thoughtful, curious, happy and focused. If Windows animations are off (Settings > Accessibility > Visual effects), it stays still.
+For a still mascot, turn off Windows animation effects in Accessibility settings before starting Dorinha, or set the environment variable `DORINHA_REDUCED_MOTION=1`. The steps, percentage and clock will still update.
 
 ![Progress in 7 steps](docs/screens/4-progresso.png)
 
@@ -76,17 +84,19 @@ Each transcription becomes a **demand**: its own folder, named with the date and
 - **Quality badge** (only when the review is on):
   - **Aprovada** (approved): the review found no problems.
   - **Com ressalvas** (with caveats): some parts should be checked against the audio.
-  - **Confira o áudio** (check the audio): the transcript may be unreliable. The revised text still comes, with the passages to check.
+  - **Confira o áudio** (check the audio): the transcript may be unreliable. If the online review finished, the revised text is also available.
 - The main **files**: the Word document, the revised text, the flowing text, the timestamped text and the processed audio.
-- **Resumo da missão** (mission summary): a dashboard of what the demand achieved, built from the files Dorinha already saves:
-  - how much speech became how many words, and the completed steps;
+- **Summary and transcription details** show the information recorded during processing.
+  - audio length, word count and completed steps,
   - how much of the detected speech became text, Whisper's average confidence, the speaking pace (words per minute) and the transcription speed;
   - a minute-by-minute confidence chart, with the minutes worth a listen marked in pink (hover to see each minute);
   - what Dorinha noticed in the audio and what she did about it;
   - the AI review score and the first passages flagged for checking.
-  The dashboard appears on finished demands, with a happy Dorinha. If the demand ended with an error, a sad Dorinha shows the reason (the full details are in `erro.txt`). A transcription you stopped does not count as an error. Whisper's confidence is an indicator for comparing passages, not an accuracy percentage.
+  Dorinha smiles when the job finishes without warnings. She looks attentive when the review flags a passage or confidence is low, and concerned when a job fails. The error panel explains the problem and how to retry. See `erro.txt` for details. A transcription you stopped does not count as an error. Whisper's confidence is an indicator for comparing passages, not an accuracy percentage.
 - **Detalhes técnicos** (technical details): the audio diagnosis, samples from five points of the recording, confidence per segment, the AI assessment and the time each step took.
 - **Abrir documento** (open document) and **Abrir pasta** (open folder) buttons.
+
+![Result flagged for an audio check](docs/screens/6-demanda-reprovada.png)
 
 ### Sidebar
 
@@ -112,7 +122,7 @@ Each demand also has `transcricao_com_tempos.txt`, and the same version is at th
 | `transcricao.txt` | Flowing text in paragraphs, normalized on your computer |
 | `transcricao_com_tempos.txt` | Transcript in blocks with `[mm:ss]` timestamps |
 | `transcricao_original.txt` | Raw Whisper output, one segment per line |
-| `texto_normalizado.txt` | AI-revised text. Only when the review doesn't reject the text. |
+| `texto_normalizado.txt` | Text returned by the online review, including flagged results. Absent if review was off, skipped or failed before returning text. |
 | `audio_original.wav` | Audio extracted from the video |
 | `audio_melhorado.wav` | Treated audio. Only when a treatment was applied; otherwise the extracted audio is transcribed. |
 | `amostras/` | Clips of up to 15 s from five points in the recording |
@@ -139,12 +149,12 @@ Room echo cannot be removed reliably without an audio AI model; it is only flagg
 
 ## AI review area (optional)
 
-The review is **off by default**. When it is on, Dorinha sends **only the flowing text** (never the audio) to the AI you pick. It fixes punctuation and spelling, organizes paragraphs, flags passages that don't make sense and gives the quality badge. Dorinha asks you to confirm before sending anything. Each tab has a **Como configurar** (how to set up) button with a step-by-step guide.
+The review is **off by default**. When it is on, Dorinha sends **the transcript and technical quality data** (such as confidence indicators and audio filters) to the AI you pick. It fixes punctuation and spelling, organizes paragraphs, flags passages that don't make sense and gives the quality badge. Dorinha asks you to confirm before sending anything. Each tab has a **Como configurar** (how to set up) button with a step-by-step guide.
 
 - **Gemini (first tab):** free, no credit card, through [Google AI Studio](https://aistudio.google.com/apikey). The free tier has per-minute and per-day limits, per project. The daily quota resets at midnight Pacific time. See your limits at [aistudio.google.com/rate-limit](https://aistudio.google.com/rate-limit). When the per-minute limit is hit, Dorinha waits and retries. On the free tier, Google may use the text you send to improve its products.
 - **DeepSeek:** pay as you go, with a prepaid balance (details below).
 
-With the review off, nothing goes online except the model downloads.
+With review off, the transcript stays on your computer. Model downloads and update checks may still use the internet.
 
 ### DeepSeek
 
@@ -168,7 +178,7 @@ The cost is low: a one-hour lecture usually costs a few US cents. See current pr
    3. Give it a name, such as `Dorinha`, and confirm.
 4. **Copy the key right away.** It starts with `sk-`, and DeepSeek shows the full key only once. If you lose it, delete that key and create a new one.
 5. In Dorinha:
-   1. Turn on the **Área de revisão agêntica** and pick the **DeepSeek** tab.
+   1. Turn on the **Revisão com IA** and pick the **DeepSeek** tab.
    2. Paste the key into **Chave da API** (API key).
    3. Click **Salvar** (Save).
 

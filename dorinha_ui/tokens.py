@@ -17,6 +17,10 @@ COLORS = {
     "raspberry": "#C9306B",    # pink text/icons on light backgrounds (AA)
     "lavender": "#B9A6FF",     # borders, dashed outlines, progress track
     "amethyst": "#6B46D9",     # links, ghost buttons, active accents (AA)
+    # Dorinha
+    "outline": "#443152", "fur_shadow": "#E7E4FA", "mint": "#AFF9B9",
+    "pupil": "#173B40", "tongue": "#F55D94", "mouth_shadow": "#91375F",
+    "gold": "#FFD578", "nose": "#DC567E", "wave": "#71B9FF",
     # Neutrals (never pure black)
     "ink": "#2D2544",          # primary text, mascot outline
     "ink_2": "#463E60",        # secondary text
@@ -43,7 +47,7 @@ COLORS = {
 
 # Semi-transparent "glass" fills, as (r, g, b, alpha 0-255)
 GLASS = {
-    "card": (255, 255, 255, 128),        # cards: white 50%
+    "card": (255, 255, 255, 175),
     "card_border": (255, 255, 255, 230),  # 1px border: white 90%
     "field": (255, 255, 255, 204),       # inputs: white 80%
     "row": (255, 255, 255, 128),         # list rows
@@ -52,11 +56,11 @@ GLASS = {
 }
 
 # Primary "Miau" gradient (120°), stops as (position, color)
-GRADIENT_PRIMARY = [(0.0, "#C9306B"), (0.5, "#6B46D9"), (1.0, "#2A6FC4")]
+GRADIENT_PRIMARY = [(0.0, "#A33EB0"), (0.5, "#7540C9"), (1.0, "#5250BF")]
 # Toggle ON track
 GRADIENT_TOGGLE = [(0.0, "#6B46D9"), (1.0, "#2A6FC4")]
 # Progress chunk
-GRADIENT_PROGRESS = [(0.0, "#FF8FB8"), (0.5, "#B9A6FF"), (1.0, "#4BA3F5")]
+GRADIENT_PROGRESS = [(0.0, "#F77DA7"), (0.5, "#A181F7"), (1.0, "#5689EC")]
 # App icon background
 GRADIENT_ICON = [(0.0, "#FFD6E7"), (0.5, "#E3D9FF"), (1.0, "#CFE6FF")]
 
@@ -89,7 +93,7 @@ RADIUS = {
     "field": 14,     # inputs, square icon buttons
     "row": 16,       # list rows
     "inner": 20,     # cards inside cards (AI review box)
-    "card": 28,      # main glass cards
+    "card": 24,      # main glass cards
     "pill": 999,     # buttons, chips, segmented control (use height/2 in paint code)
 }
 SPACE = {"xs": 4, "s": 8, "m": 12, "l": 16, "xl": 20, "xxl": 24, "xxxl": 28}
@@ -121,7 +125,8 @@ MOTION = {
     "fast_ms": 150,         # hover color changes
     "base_ms": 250,         # toggle knob, reveal of the API-key field
     "shimmer_ms": 1400,     # gradient sweep on primary-button hover (ping-pong)
-    "float_ms": 4000,       # mascot idle float (full cycle)
-    "float_px": 6,
+    "frame_ms": 33,
+    "expression_ms": 3400,
+    "blend_ms": 640,
     "pulse_ms": 1600,       # active step pulse
 }

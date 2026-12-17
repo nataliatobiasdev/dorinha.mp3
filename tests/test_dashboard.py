@@ -104,9 +104,9 @@ class DashboardTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             dash = Dashboard(metrics.load(finished_demand(tmp)))
             text = self.labels(dash)
-            self.assertIn('MISSÃO CUMPRIDA', text)
-            self.assertIn('4 min de fala viraram 300 palavras', text)
-            self.assertIn('1 min pedem uma ouvida', text)
+            self.assertIn('TRECHOS PARA CONFERIR', text)
+            self.assertIn('4 min de áudio · 300 palavras', text)
+            self.assertIn('1 min para conferir', text)
             self.assertIn('Revisado com Gemini', text)
             self.assertIn('E mais 2 no documento', text)
             from dorinha_ui.widgets.dashboard import CheckChip

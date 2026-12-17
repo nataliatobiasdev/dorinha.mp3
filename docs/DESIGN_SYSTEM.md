@@ -16,8 +16,8 @@ Entry point: `ui_main.py` (PySide6). Business logic stays in `pipeline.py`, `pro
 5. **UI holds no business logic.** `MainWindow` only emits signals and exposes slots (§7). Whisper/DeepSeek code runs in a `QThread` worker. Never block the GUI thread. Connect worker signals to **bound slots of GUI-thread objects, never to lambdas** (a lambda runs in the worker thread and corrupts widgets).
 6. **Copy is fixed.** Use the strings in `TEXT` (`main_window.py`). Short, practical, no exclamation marks, no diminutives.
 6b. **API key:** stored only through `credentials.py` (Windows Credential Manager). Never in files, logs, `demanda.json` or QSettings.
-7. **The mascot's eyes are GREEN** (`eye_green #46C17F`). Never recolor the mascot; use the SVGs in `assets/mascot/`.
-8. **Done = §12 checklist passes** and `python demo.py` runs.
+7. **The mascot's eyes are GREEN** (`eye_green #46C17F`). Use `widgets/portrait.py` for every live pose. Regenerate the static artwork with `python -m tools.export_mascot`.
+8. **Done = §12 checklist passes** and `python app.py` runs.
 
 ---
 
@@ -55,7 +55,9 @@ dorinha_ui/
     buttons.py             PrimaryButton, glass_button, pill_button, danger_button
     feedback.py            StatusLabel, chip, ProgressView (7 steps from progress_tracker)
     demand_view.py         DemandView, FileTile
-    mascot.py              Mascot (default, listening, happy, sleep)
+    portrait.py            shared vector portrait, eyes, ears, paws and sound waves
+    mascot.py              pose interpolation, reduced motion and visibility-aware clock
+    thinking.py            progress animation and result expressions
   assets/                  app-icon.ico/.svg/.png, mascot SVGs, fonts (static weights, OFL)
 tests/test_ui.py           offscreen UI tests
 docs/screens/*.png         reference renders
@@ -65,15 +67,15 @@ docs/screens/*.png         reference renders
 
 ```
 Background (margins 20, gap 20)
-├── Sidebar (GlassCard, 248 px)
-│     Mascot 48 + "Dorinha"
+├── Sidebar (GlassCard, 236 px)
+│     Mascot 58 + "Dorinha"
 │     [nav] Nova transcrição
 │     RECENTES — up to 8 demands found in "Salvar em" (dot color = quality)
 │     stretch
 │     [pill] Abrir outra demanda
 └── GlassCard (fills) — QStackedWidget
       0 Nova transcrição: h1 · DropZone · Salvar em · Modelo (segmented) · ReviewBox (toggle; key + Salvar/Remover) · status + CTA
-      1 Transcrevendo:    mascot (listening) · ETAPA n DE 7 · detail message · bar · % · elapsed/ETA · 7 steps in 2 columns
+      1 Transcrevendo:    mascot (listening) · ETAPA n DE 7 · detail message · bar · % · elapsed · 7 steps in 2 columns
       2 Demanda:          kicker · video name · folder · date · quality chip · banner · file tiles (2 cols) · "Detalhes técnicos" · Abrir pasta / Abrir documento
 ```
 
@@ -83,8 +85,8 @@ There is no permanent "Arquivos" panel: files belong to a demand and are shown o
 
 - Defaults: review OFF, model `medium`, output folder `~/Documents` (same as before).
 - CTA rules (status text): no file → "Escolha um arquivo." · file missing → "Arquivo não encontrado." · invalid folder → "Escolha uma pasta válida para salvar." · review ON without key → "Informe a chave da API ou desligue a revisão." · otherwise "Pronto para transcrever."
-- Review ON: key row appears; CTA becomes "Transcrever e revisar"; on start a confirmation dialog explains that only text goes to DeepSeek; the key is saved with `credentials.save_key`.
-- Running: sidebar disabled; progress page shows `progress_tracker` events (`step_index`, `stage_label`, `detail_message`, `percent`, `eta_seconds`, `step_statuses` with `pendente|em_andamento|concluido|pulado|falhou`). Elapsed time ticks every second; ETA only when the tracker provides it.
+- Review ON: key row appears; CTA becomes "Transcrever e revisar"; on start a confirmation dialog explains that the selected provider receives text and technical quality data; the key is saved with `credentials.save_key`.
+- Running: sidebar disabled; progress page shows `progress_tracker` events (`step_index`, `stage_label`, `detail_message`, `percent`, `eta_seconds`, `step_statuses` with `pendente|em_andamento|concluido|pulado|falhou`). Elapsed time ticks every second. The decorative waves are independent of the audio and progress values.
 - Done: opens the demand page ("TRANSCRIÇÃO CONCLUÍDA"), recent list refreshed. Quality chip from `avaliacao_qualidade.json`: Aprovada / Com ressalvas / Confira o áudio, with a banner for the last two.
 - Failure: if the demand folder already exists, opens it with a red banner "Não foi possível concluir: {etapa}. {mensagem} Os arquivos já salvos estão abaixo."; otherwise back to the form with a red status.
 - Files: `dorinha_ui/demand.py` mirrors the names written by `pipeline.run_job`. If the pipeline adds a file, add it to `FILES` there.
@@ -97,7 +99,7 @@ See the module docstrings. Dynamic QSS properties change through `theme.set_prop
 - Text contrast ≥ 4.5:1 (tokens already comply; don't put `muted` text on darker fills).
 - Every control reachable by Tab; focus ring = 2 px `sky`. Enter on a list row opens the file.
 - `setAccessibleName` on icon-only buttons and on the mascot; labels use `setBuddy` (done in `Field`).
-- Respect `reduced_motion()` for any new animation.
+- Respect `reduced_motion()` for any new animation. Keep the sidebar still. Use the attentive pose for flagged results, the smiling pose for clean results and the concerned pose for failures. Pause the clock while hidden.
 - Minimum hit target 40 px.
 
 ## 7. Qt limits (decided, don't fight them)
@@ -106,7 +108,7 @@ See the module docstrings. Dynamic QSS properties change through `theme.set_prop
 - Title bar stays native. Do not make the window frameless.
 
 ## 8. Packaging (Windows)
-`build.ps1` builds `ui_main.py` with `--icon dorinha_ui\assets\app-icon.ico`, `--add-data` for `dorinha_ui\assets` and `dorinha_ui\styles`, and runs `--self-test` (dependencies, Qt, SVG plugin, fonts, icon) and `--ui-test`. `installer.iss` uses the same icon.
+`build.ps1` builds `app.py` with `--icon dorinha_ui\assets\app-icon.ico`, `--add-data` for `dorinha_ui\assets` and `dorinha_ui\styles`, and runs `--self-test` (dependencies, Qt, SVG plugin, fonts, icon) and `--ui-test`. `installer.iss` uses the same icon.
 `theme.asset()` resolves paths both from source and from the PyInstaller bundle (`sys._MEIPASS`).
 
 ## 9. Acceptance checklist

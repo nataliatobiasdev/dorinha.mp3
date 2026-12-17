@@ -71,6 +71,7 @@ class FileTile(QPushButton):
         col = QVBoxLayout()
         col.setSpacing(1)
         name = QLabel(f.label)
+        name.setWordWrap(True)
         name.setStyleSheet(f"font-weight: 800; font-size: {14 if compact else 15}px; color: {T.COLORS['ink'] if f.exists else T.COLORS['muted_2']};")
         meta = QLabel(f"{f.name} · {human_size(f.size)}" if f.exists else f"{f.name} · não gerado")
         meta.setProperty("role", "hint")
@@ -107,9 +108,11 @@ class DemandView(QWidget):
         self.title = QLabel()
         self.title.setProperty("role", "h1")
         self.title.setStyleSheet("font-size: 22px;")   # nomes de arquivo longos: menor que o título das outras telas
+        self.title.setTextFormat(Qt.PlainText)
         self.title.setWordWrap(True)
         self.folder = QLabel()
         self.folder.setProperty("role", "hint")
+        self.folder.setTextFormat(Qt.PlainText)
         self.folder.setWordWrap(True)
         titles.addWidget(self.kicker)
         titles.addWidget(self.title)
@@ -121,12 +124,14 @@ class DemandView(QWidget):
 
         # quality banner
         self.banner = QLabel()
+        self.banner.setTextFormat(Qt.PlainText)
         self.banner.setWordWrap(True)
         self.banner.setObjectName("Banner")
         outer.addWidget(self.banner)
 
         # scrollable content
         scroll = QScrollArea()
+        self.scroll = scroll
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.NoFrame)
         scroll.setStyleSheet("QScrollArea { background: transparent; } QScrollArea > QWidget > QWidget { background: transparent; }")
@@ -153,12 +158,14 @@ class DemandView(QWidget):
         while self.body.count():
             item = self.body.takeAt(0)
             if item.widget():
+                item.widget().hide()
                 item.widget().deleteLater()
             elif item.layout():
                 lay = item.layout()
                 while lay.count():
                     w = lay.takeAt(0).widget()
                     if w:
+                        w.hide()
                         w.deleteLater()
 
     def _section(self, text: str):
@@ -167,6 +174,7 @@ class DemandView(QWidget):
         self.body.addWidget(l)
 
     def show_demand(self, d: Demand, finished_now: bool = False):
+        self.scroll.verticalScrollBar().setValue(0)
         self.demand = d
         self.kicker.setText("TRANSCRIÇÃO CONCLUÍDA" if finished_now else "DEMANDA")
         self.title.setText(Path(d.video_name).stem)
@@ -190,6 +198,14 @@ class DemandView(QWidget):
         self._clear()
         main = [f for f in d.files if f.group == "main"]
         tech = [f for f in d.files if f.group == "tech"]
+        stats = metrics.load(d.folder)
+        self.dashboard = None
+        if stats.finished:
+            self.dashboard = Dashboard(stats)
+            self.body.addWidget(self.dashboard.hero)
+        elif stats.failed:
+            self.dashboard = ErrorSummary(stats)
+            self.body.addWidget(self.dashboard)
         self._section("Arquivos")
         grid = QGridLayout()
         grid.setHorizontalSpacing(12)
@@ -197,15 +213,8 @@ class DemandView(QWidget):
         for i, f in enumerate(main):
             grid.addWidget(FileTile(f), i // 2, i % 2)
         self.body.addLayout(grid)
-        stats = metrics.load(d.folder)
-        self.dashboard = None
         if stats.finished:
-            self._section("Resumo da missão")
-            self.dashboard = Dashboard(stats)
-            self.body.addWidget(self.dashboard)
-        elif stats.failed:
-            self._section("Resumo da missão")
-            self.dashboard = ErrorSummary(stats)
+            self._section("Detalhes da transcrição")
             self.body.addWidget(self.dashboard)
         if tech:
             self.toggle_tech = QPushButton(f"Detalhes técnicos ({sum(f.exists for f in tech)})")

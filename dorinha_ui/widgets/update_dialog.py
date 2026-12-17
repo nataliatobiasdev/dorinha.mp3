@@ -27,12 +27,13 @@ class UpdateDialog(QDialog):
 
         head = QHBoxLayout()
         head.setSpacing(14)
-        head.addWidget(Mascot(size=64, mood="happy"), 0, Qt.AlignTop)
+        self.mascot = Mascot(size=84, mood="happy")
+        head.addWidget(self.mascot, 0, Qt.AlignVCenter)
         col = QVBoxLayout()
         col.setSpacing(2)
         kicker = QLabel("NOVA VERSÃO")
         kicker.setProperty("role", "caption")
-        title = QLabel(f"Dorinha {new} chegou!")
+        title = QLabel(f"Dorinha {new} disponível")
         title.setProperty("role", "h2")
         sub = QLabel(f"Você está na versão {current}. Suas demandas, modelos e chaves continuam onde estão.")
         sub.setProperty("role", "hint")
@@ -49,8 +50,8 @@ class UpdateDialog(QDialog):
                                  "padding: 10px; font-size: 14px; }")
         lay.addWidget(self.notes, 1)
 
-        self.status = QLabel("Ao atualizar, a Dorinha baixa o instalador, confere se ele é o publicado, "
-                             "fecha e abre de novo já na versão nova.")
+        self.status = QLabel("A Dorinha vai baixar e verificar o instalador. "
+                             "O aplicativo será reiniciado após a atualização.")
         self.status.setProperty("role", "hint")
         self.status.setWordWrap(True)
         lay.addWidget(self.status)
@@ -78,6 +79,8 @@ class UpdateDialog(QDialog):
 
     def _start(self):
         self._working = True
+        self.mascot.setMood("listening")
+        self.status.setStyleSheet("")
         self.go.setEnabled(False)
         self.later.setEnabled(False)
         self.go.setText("Baixando…")
@@ -91,6 +94,7 @@ class UpdateDialog(QDialog):
         self.status.setText(f"Baixando o instalador… {fraction:.0%}")
 
     def set_installing(self):
+        self.mascot.setMood("happy")
         self.bar.setValue(1000)
         self.go.setText("Instalando…")
         self.status.setText("Instalador conferido. A Dorinha vai fechar, atualizar e abrir de novo em instantes.")
@@ -100,7 +104,8 @@ class UpdateDialog(QDialog):
         self.bar.hide()
         self.go.setEnabled(True)
         self.later.setEnabled(True)
-        self.go.setText("Tentar de novo")
+        self.mascot.setMood("triste")
+        self.go.setText("Tentar novamente")
         self.status.setText(message)
         self.status.setStyleSheet(f"color: {T.COLORS['danger_fg']};")
 

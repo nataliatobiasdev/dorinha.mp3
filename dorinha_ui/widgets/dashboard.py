@@ -1,18 +1,14 @@
-"""Painel da demanda: números da transcrição, gráficos e a Dorinha brincando com um novelo."""
+"""Painel da demanda: resumo, gráficos e expressão da Dorinha conforme o resultado."""
 from __future__ import annotations
 
-import math
-import random
-
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QFontMetricsF, QPainter, QPainterPath, QPen
-from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtCore import QPoint, QRect
 from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QLayout, QSizePolicy, QToolTip, QVBoxLayout, QWidget
 
 from .. import metrics as M
 from .. import tokens as T
-from ..theme import asset, font, qcolor, reduced_motion
+from ..theme import font, qcolor
 from .feedback import chip
 from .thinking import ResultDorinha
 from .surfaces import GlassCard
@@ -390,7 +386,8 @@ class Dashboard(QWidget):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(12)
-        lay.addWidget(self._hero(m))
+        self.hero = self._hero(m)
+        lay.addWidget(self.hero)
         kpis = self._kpis(m)
         if kpis:
             lay.addWidget(ResponsiveRow(kpis, len(kpis), 165))
@@ -399,7 +396,7 @@ class Dashboard(QWidget):
         pair = [w for w in (self._time(m), self._audio(m)) if w]
         if pair:
             lay.addWidget(ResponsiveRow(pair, len(pair), 330))
-        if m.review_status:
+        if m.review_status and not m.local_warning:
             lay.addWidget(self._review(m))
 
     def _hero(self, m: M.Metrics):
@@ -407,15 +404,17 @@ class Dashboard(QWidget):
         row = QHBoxLayout(card)
         row.setContentsMargins(16, 12, 22, 12)
         row.setSpacing(16)
-        self.dorinha = ResultDorinha(success=True, width=120)   # carinha feliz
+        attention = bool(m.low_minutes or m.review_status in ("REPROVADA", "APROVADA_COM_RESSALVAS"))
+        self.dorinha = ResultDorinha(width=120, attention=attention)
         row.addWidget(self.dorinha, 0, Qt.AlignVCenter)
         col = QVBoxLayout()
         col.setSpacing(6)
-        kicker = _label("MISSÃO CUMPRIDA", "caption", wrap=False)
-        kicker.setStyleSheet(f"color: {T.COLORS['success_fg']};")
+        kicker = _label("TRECHOS PARA CONFERIR" if attention else "TRANSCRIÇÃO PRONTA", "caption", wrap=False)
+        color = "info_fg" if attention else "success_fg"
+        kicker.setStyleSheet(f"color: {T.COLORS[color]};")
         col.addWidget(kicker)
         if m.audio_seconds and m.words:
-            head = f"{_minutes(m.audio_seconds)} de fala viraram {M.thousands(m.words)} palavras"
+            head = f"{_minutes(m.audio_seconds)} de áudio · {M.thousands(m.words)} palavras"
         elif m.words:
             head = f"{M.thousands(m.words)} palavras transcritas"
         else:
@@ -425,7 +424,7 @@ class Dashboard(QWidget):
         col.addWidget(title)
         bits = []
         if m.total_seconds:
-            bits.append(f"tudo pronto em {M.friendly(m.total_seconds)}")
+            bits.append(f"processamento em {M.friendly(m.total_seconds)}")
         if m.model:
             bits.append(f"modelo {m.model}" + (f" na {m.device}" if m.device else ""))
         if bits:
@@ -436,12 +435,14 @@ class Dashboard(QWidget):
         col.addWidget(_flow(CheckChip(text) for text in self._achievements(m)))
         chips = []
         if m.audio_mode:
-            text = f"Tratamento: {m.audio_mode}" + (f", escolheu {m.chosen_treatment}" if m.chosen_treatment else "")
+            text = f"Tratamento: {m.audio_mode}" + (f" · {m.chosen_treatment}" if m.chosen_treatment else "")
             chips.append(chip(text, "neutral"))
-        if m.review_provider:
+        if m.local_warning:
+            chips.append(chip("Revisão online ignorada", "neutral"))
+        elif m.review_provider:
             chips.append(chip(f"Revisão: {m.review_provider}", "info"))
         if m.low_minutes:
-            chips.append(chip(f"{len(m.low_minutes)} min pedem uma ouvida", "danger"))
+            chips.append(chip(f"{len(m.low_minutes)} min para conferir", "danger"))
         if chips:
             col.addWidget(_flow(chips))
         row.addLayout(col, 1)
@@ -457,9 +458,8 @@ class Dashboard(QWidget):
             out.append("Áudio tratado")
         if "transcribe" in keys or m.words:
             out.append("Fala transcrita")
-        if m.review_status:
+        if m.review_status and not m.local_warning:
             out.append("Texto revisado")
-        out.append("Documento pronto")
         return out
 
     def _kpi(self, title: str, value: str, note: str, ring: tuple[float | None, str] | None = None, tip: str = ""):
@@ -485,8 +485,8 @@ class Dashboard(QWidget):
     def _kpis(self, m: M.Metrics):
         out = []
         if m.coverage is not None:
-            note = ("quase tudo que foi dito virou texto" if m.coverage >= 0.95 else
-                    "a maior parte da fala virou texto" if m.coverage >= 0.8 else "parte da fala pode ter ficado de fora")
+            note = ("quase toda a fala detectada tem texto" if m.coverage >= 0.95 else
+                    "a maior parte da fala detectada tem texto" if m.coverage >= 0.8 else "parte da fala pode ter ficado de fora")
             out.append(self._kpi("Fala capturada", f"{m.coverage:.0%}", note,
                                  (m.coverage, f"{m.coverage * 100:.0f}%"),
                                  "Parte da fala detectada pelo VAD que tem texto. Abaixo de 80%, trechos podem ter sido pulados."))
@@ -495,7 +495,7 @@ class Dashboard(QWidget):
                                  (m.confidence, f"{m.confidence * 100:.0f}%"),
                                  "Média de exp(avg_logprob) ponderada pela duração. Serve para comparar trechos, não como porcentagem de acerto."))
         if m.words_per_minute:
-            out.append(self._kpi("Ritmo acompanhado", f"{m.words_per_minute:.0f}", "palavras por minuto, uma a uma",
+            out.append(self._kpi("Ritmo da fala", f"{m.words_per_minute:.0f}", "palavras por minuto",
                                  tip="Palestras costumam ficar entre 110 e 160 palavras por minuto."))
         if m.transcribe_speed:
             per_min = 60 / m.transcribe_speed
@@ -507,7 +507,7 @@ class Dashboard(QWidget):
     def _confidence(self, m: M.Metrics):
         if m.low_minutes:
             lows = ", ".join(M.clock(s) for s in m.low_minutes[:6]) + ("…" if len(m.low_minutes) > 6 else "")
-            sub = f"Os pontos rosa merecem ouvido atento: {lows}."
+            sub = f"Confira no áudio os minutos destacados em rosa ({lows})."
         else:
             sub = "Confiança acima do limite do começo ao fim."
         card, lay = _card("Confiança minuto a minuto", sub)
@@ -519,7 +519,7 @@ class Dashboard(QWidget):
             return None
         total = sum(s[2] for s in m.stages) or 1
         big = max(m.stages, key=lambda s: s[2])
-        card, lay = _card("Etapas concluídas", f"Todas finalizadas. {big[1]} foi a mais longa: {big[2] / total:.0%} do tempo.")
+        card, lay = _card("Etapas concluídas", f"Etapa mais longa · {big[1]} ({big[2] / total:.0%} do tempo)")
         lay.addWidget(StageBars(m.stages))
         lay.addStretch(1)
         return card
@@ -527,15 +527,15 @@ class Dashboard(QWidget):
     def _audio(self, m: M.Metrics):
         if m.lufs is None and not m.problems and not m.treatments:
             return None
-        card, lay = _card("Cuidando do áudio")
+        card, lay = _card("Qualidade do áudio")
         if m.lufs is not None:
             level = "baixo" if m.lufs < -20 else ("alto" if m.lufs > -9 else "bom")
             lay.addWidget(_label(f"Volume médio {M.decimal(m.lufs)} LUFS ({level}; o ideal fica perto de −16)."))
-        lay.addWidget(_label("O QUE A DORINHA NOTOU", "caption"))
+        lay.addWidget(_label("DIAGNÓSTICO", "caption"))
         lay.addWidget(_flow(chip(name, "danger" if m.problems else "success")
                             for name in (m.problems or ["Nenhum problema"])))
         if m.treatments:
-            lay.addWidget(_label("O QUE FOI FEITO", "caption"))
+            lay.addWidget(_label("FILTROS APLICADOS", "caption"))
             for t in m.treatments[:4]:
                 lay.addWidget(CheckLine(t))
         lay.addStretch(1)
@@ -572,7 +572,7 @@ class Dashboard(QWidget):
 
 
 class ErrorSummary(GlassCard):
-    """Resumo de uma demanda que terminou com erro: Dorinha triste com caveira e o motivo."""
+    """Resumo de uma demanda que terminou com erro: motivo e próximos passos."""
 
     def __init__(self, m: M.Metrics, parent=None):
         super().__init__(parent, radius=T.RADIUS["inner"], shadow=False)
@@ -583,20 +583,21 @@ class ErrorSummary(GlassCard):
         row.addWidget(self.dorinha, 0, Qt.AlignVCenter)
         col = QVBoxLayout()
         col.setSpacing(6)
-        kicker = _label("MISSÃO NÃO CONCLUÍDA", "caption", wrap=False)
+        kicker = _label("ERRO NO PROCESSAMENTO", "caption", wrap=False)
         kicker.setStyleSheet(f"color: {T.COLORS['danger_fg']};")
         col.addWidget(kicker)
-        title = _big("Algo deu errado no caminho", 24)
+        title = _big("Não foi possível concluir a transcrição", 24)
         title.setWordWrap(True)
         col.addWidget(title)
         if m.error:
             reason = m.error if len(m.error) <= 220 else m.error[:217] + "…"
             why = _label(reason)
+            why.setTextFormat(Qt.PlainText)
             why.setStyleSheet(f"font-size: 14px; color: {T.COLORS['ink_2']};")
             why.setTextInteractionFlags(Qt.TextSelectableByMouse)
             col.addWidget(why)
-        hint = _label("Os arquivos já salvos estão acima. O erro completo fica em erro.txt, nos detalhes técnicos. "
-                      "Você pode tentar de novo em Nova transcrição.")
+        hint = _label("Os arquivos já salvos estão abaixo. Consulte erro.txt nos detalhes técnicos. "
+                      "Para tentar novamente, clique em “Nova transcrição”.")
         col.addWidget(hint)
         col.addStretch(1)
         row.addLayout(col, 1)

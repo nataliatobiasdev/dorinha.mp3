@@ -5,7 +5,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QByteArray, QSize, Qt, Signal
 from PySide6.QtGui import QIcon, QPixmap
-from PySide6.QtWidgets import QButtonGroup, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QButtonGroup, QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget
 
 from .. import tokens as T
 from ..demand import Demand, QUALITY
@@ -45,9 +45,10 @@ class Sidebar(GlassCard):
 
         brand = QHBoxLayout()
         brand.setSpacing(10)
-        brand.addWidget(Mascot(size=44, mood="default"))
+        self.mascot = Mascot(size=58, float_=False)
+        brand.addWidget(self.mascot)
         name = QLabel("Dorinha")
-        name.setStyleSheet(f"font-family: Fredoka; font-size: 23px; font-weight: 700; color: {T.COLORS['ink']};")
+        name.setStyleSheet(f"font-family: Fredoka; font-size: 25px; font-weight: 700; color: {T.COLORS['ink']};")
         brand.addWidget(name, 1)
         lay.addLayout(brand)
         lay.addSpacing(12)
@@ -77,15 +78,23 @@ class Sidebar(GlassCard):
         self.manage.toggled.connect(self._on_manage)
         head.addWidget(self.manage)
         lay.addLayout(head)
-        self.recent_box = QVBoxLayout()
+        recent = QWidget()
+        self.recent_box = QVBoxLayout(recent)
+        self.recent_box.setContentsMargins(0, 0, 0, 0)
         self.recent_box.setSpacing(2)
-        lay.addLayout(self.recent_box)
-        self.empty = QLabel("Nenhuma demanda nesta pasta ainda.")
+        self.recent_box.setAlignment(Qt.AlignTop)
+        listing = QScrollArea()
+        listing.setWidgetResizable(True)
+        listing.setFrameShape(QFrame.NoFrame)
+        listing.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        listing.setStyleSheet("QScrollArea, QScrollArea > QWidget > QWidget { background: transparent; }")
+        listing.setWidget(recent)
+        self.empty = QLabel("Suas transcrições aparecerão aqui.")
         self.empty.setProperty("role", "hint")
         self.empty.setWordWrap(True)
         self.empty.setContentsMargins(10, 0, 0, 0)
         lay.addWidget(self.empty)
-        lay.addStretch(1)
+        lay.addWidget(listing, 1)
 
         other = QPushButton("  Abrir outra demanda")
         other.setIcon(_svg_icon(FOLDER, T.COLORS["amethyst"], 18))
@@ -146,6 +155,14 @@ class Sidebar(GlassCard):
         self.manage.setText("Concluir" if on else "Gerenciar")
         for t in self._trash:
             t.setVisible(on)
+        for b in self._recent_buttons.values():
+            self._label_recent(b)
+
+    def _label_recent(self, b):
+        b.ensurePolished()
+        width = 122 if self.manage.isChecked() else 154
+        name = b.fontMetrics().elidedText(b.property("stem"), Qt.ElideRight, width)
+        b.setText(name.replace("&", "&&") + "\n" + b.property("date"))
 
     def _nav(self, btn: QPushButton):
         btn.setCheckable(True)
@@ -182,8 +199,9 @@ class Sidebar(GlassCard):
             self.manage.setChecked(False)
         for d in demands:
             stem = Path(d.video_name).stem
-            fm = self.fontMetrics()
-            b = QPushButton(fm.elidedText(stem, Qt.ElideRight, 140) + f"\n{d.modified:%d/%m · %H:%M}")
+            b = QPushButton()
+            b.setProperty("stem", stem)
+            b.setProperty("date", d.modified.strftime("%d/%m · %H:%M"))
             b.setToolTip(f"{d.video_name}\n{d.folder}")
             color = {"success": "success", "info": "sky", "danger": "danger"}.get(QUALITY[d.quality][0], "lavender") if d.quality else "lavender"
             b.setIcon(_svg_icon(DOT, T.COLORS[color], 14))
@@ -213,3 +231,4 @@ class Sidebar(GlassCard):
             self._rows.append(row)
             self.recent_box.addWidget(row)
             self._recent_buttons[str(Path(folder))] = b
+            self._label_recent(b)

@@ -63,6 +63,7 @@ class Metrics:
     treatments: list[str] = field(default_factory=list)
     chosen_treatment: str | None = None
     review_status: str | None = None
+    local_warning: bool = False
     review_score: float | None = None
     review_provider: str | None = None
     review_model: str | None = None
@@ -211,6 +212,7 @@ def load(folder: str | Path) -> Metrics:
 
     if isinstance(review, dict) and review.get("status"):
         m.review_status = review.get("status")
+        m.local_warning = review.get("origem") == "local"
         m.review_score = _number(review.get("score_coesao"))
         if m.review_score is not None:
             m.review_score = min(10.0, max(0.0, m.review_score))
