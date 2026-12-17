@@ -256,6 +256,9 @@ class MainWindow(QMainWindow):
         return self._ask("Fechar o Dorinha?", "Tem certeza de que quer fechar o aplicativo?", "Fechar")
 
     def closeEvent(self, event):
+        if getattr(self, "closing_for_update", False):   # o instalador vai abrir a Dorinha de novo
+            event.accept()
+            return
         if self.confirm_close():
             if self.busy:
                 self.cancel_requested.emit()

@@ -50,12 +50,14 @@ if len(sys.argv) == 3 and sys.argv[1] == '--self-test':
 import os
 import time
 
-from PySide6.QtCore import QObject, QThread, Signal, Slot
+from PySide6.QtCore import QObject, QThread, QTimer, Signal, Slot
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 import credentials
 import recycle
-from dorinha_ui import MainWindow, apply_theme
+import updater
+from dorinha_ui import MainWindow, __version__ as VERSION, apply_theme
+from dorinha_ui.widgets import UpdateDialog
 from progress_tracker import STEPS
 
 
@@ -109,6 +111,31 @@ class JobWorker(QObject):
             self.failed.emit(self._stage, str(exc))
 
 
+class UpdateWorker(QObject):
+    """Consulta a última release ("check") ou baixa o instalador ("download") numa QThread."""
+
+    found = Signal(object)        # updater.Release
+    progress = Signal(float)
+    downloaded = Signal(str)
+    failed = Signal(str)
+
+    def __init__(self, mode: str, release=None):
+        super().__init__()
+        self.mode, self.release = mode, release
+
+    @Slot()
+    def run(self):
+        try:
+            if self.mode == 'check':
+                self.found.emit(updater.latest(VERSION))
+            else:
+                self.downloaded.emit(str(updater.download(self.release, self.progress.emit)))
+        except updater.UpdateError as exc:
+            self.failed.emit(str(exc))
+        except Exception as exc:  # nunca derruba a Dorinha por causa da atualização
+            self.failed.emit(f'Não foi possível atualizar agora: {exc}')
+
+
 class Controller(QObject):
     """Connects MainWindow to the pipeline and to the Windows credential store.
 
@@ -126,6 +153,12 @@ class Controller(QObject):
         win.delete_key_requested.connect(self.delete_key)
         win.cancel_requested.connect(self.cancel)
         win.delete_demand_requested.connect(self.delete_demand)
+        self.release = None
+        self.update_thread = self.update_worker = self.update_dialog = None
+        self._manual_check = False
+        win.sidebar.set_version(VERSION)
+        win.sidebar.update_check_requested.connect(self.check_updates)
+        win.sidebar.update_requested.connect(self.show_update)
         for provider in credentials.TARGETS:
             try:
                 win.set_key(provider, credentials.load_key(credentials.target_for(provider)))
@@ -224,6 +257,116 @@ class Controller(QObject):
         self.win.fail(stage, message)
 
 
+    # ── Atualização ────────────────────────────────────────────────────────
+    def _run_update(self, worker: UpdateWorker):
+        self.update_thread = QThread()
+        self.update_worker = worker
+        worker.moveToThread(self.update_thread)
+        self.update_thread.started.connect(worker.run)
+        worker.found.connect(self.on_update_found)
+        worker.progress.connect(self.on_update_progress)
+        worker.downloaded.connect(self.on_update_downloaded)
+        worker.failed.connect(self.on_update_failed)
+        self.update_thread.start()
+
+    def _update_cleanup(self):
+        if self.update_thread is not None:
+            self.update_thread.quit()
+            self.update_thread.wait()
+            self.update_worker.deleteLater()
+            self.update_thread.deleteLater()
+        self.update_thread = self.update_worker = None
+
+    @Slot()
+    def check_updates(self, manual: bool = True):
+        if self.update_thread is not None:
+            return
+        self._manual_check = manual
+        self.win.sidebar.set_checking(True)
+        self._run_update(UpdateWorker('check'))
+
+    def check_updates_quietly(self):
+        self.check_updates(manual=False)
+
+    @Slot(object)
+    def on_update_found(self, release):
+        self._update_cleanup()
+        updater.save_state(ultima_verificacao=time.time())
+        self.win.sidebar.set_checking(False)
+        if updater.newer(release, VERSION):
+            self.release = release
+            self.win.sidebar.set_update_available(release.label)
+            if self._manual_check:
+                self.show_update()
+        else:
+            self.release = None
+            self.win.sidebar.set_update_available(None)
+            if self._manual_check:
+                self.win.set_status('done', f'Você já tem a versão mais recente da Dorinha ({VERSION}).')
+
+    @Slot()
+    def show_update(self):
+        if self.release is None or self.update_dialog is not None:
+            return
+        if self.win.busy:
+            self.win.set_status('warn', 'Termine a transcrição antes de atualizar a Dorinha.')
+            return
+        dialog = UpdateDialog(VERSION, self.release.label, self.release.notes, updater.auto_enabled(), self.win)
+        dialog.auto_changed.connect(self.set_auto_check)
+        dialog.update_requested.connect(self.start_update_download)
+        dialog.finished.connect(self.on_update_dialog_closed)
+        self.update_dialog = dialog
+        dialog.open()
+
+    @Slot(bool)
+    def set_auto_check(self, on: bool):
+        updater.save_state(verificar_ao_abrir=on)
+
+    @Slot()
+    def on_update_dialog_closed(self):
+        if self.update_dialog is not None:
+            self.update_dialog.deleteLater()
+        self.update_dialog = None
+
+    @Slot()
+    def start_update_download(self):
+        if self.update_thread is not None or self.release is None:
+            return
+        self._run_update(UpdateWorker('download', self.release))
+
+    @Slot(float)
+    def on_update_progress(self, fraction: float):
+        if self.update_dialog is not None:
+            self.update_dialog.set_progress(fraction)
+
+    @Slot(str)
+    def on_update_downloaded(self, path: str):
+        self._update_cleanup()
+        if self.update_dialog is not None:
+            self.update_dialog.set_installing()
+        try:
+            updater.install(Path(path))
+        except OSError as exc:
+            self.on_update_failed(f'Não foi possível abrir o instalador: {exc}')
+            return
+        QTimer.singleShot(1200, self.quit_for_update)
+
+    @Slot()
+    def quit_for_update(self):
+        self.win.closing_for_update = True
+        self.win.close()
+        QApplication.instance().quit()
+
+    @Slot(str)
+    def on_update_failed(self, message: str):
+        self._update_cleanup()
+        self.win.sidebar.set_checking(False)
+        if self.update_dialog is not None:
+            self.update_dialog.set_error(message)
+        elif self._manual_check:
+            self.win.set_status('warn', message)
+
+
 def build_window() -> MainWindow:
     return MainWindow(STEPS, default_out_dir=str(Path.home() / 'Documents'))
 
@@ -270,6 +413,9 @@ def main():
     win = build_window()
     controller = Controller(win)  # keep a reference: it owns the worker thread
     win.show()
+    updater.clean_downloads()
+    if updater.check_due():
+        QTimer.singleShot(3000, controller.check_updates_quietly)
     code = app.exec()
     if controller.thread is not None:
         # Fechou durante uma transcrição (já confirmado): espera um pouco o ponto seguro e sai.

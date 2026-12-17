@@ -19,6 +19,18 @@ This link always gives you the latest version. You can see every version and its
 - The first time you use each model, Dorinha downloads it from the internet (about 75 MB to 3 GB, depending on the model).
 - If Windows says "Windows protected your PC", click **More info** → **Run anyway**. The warning shows up because the installer is not code-signed yet.
 
+### Updating Dorinha
+
+Starting with version 0.4.0, Dorinha updates itself from the latest GitHub release:
+
+- When it opens, it looks for a new version (at most once a day). If there is one, an **Atualizar para X** button shows up at the bottom of the sidebar. You can also click **Procurar atualização** there.
+- The button shows the release notes. On **Atualizar agora**, it downloads the installer, checks its size and the SHA-256 published by GitHub, closes, installs silently and opens again, already updated.
+- Updating is not available during a transcription.
+- Demands, downloaded models and API keys stay where they are.
+- The only thing sent is a public request to GitHub. To turn off the automatic check, untick the option in the update window.
+
+If you are on 0.3.3 or earlier, install 0.4.0 once from the link above. From then on, use the button.
+
 ## How to use
 
 1. **Drag the video or audio file** onto the drop area ("Arraste o vídeo ou áudio aqui"), or click it to choose the file. It accepts MP4, MKV, MOV, AVI, WEBM, MP3, M4A, WAV, FLAC, OGG, AAC, WMA and OPUS. If the file is on Google Drive, download it first.

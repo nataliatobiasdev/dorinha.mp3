@@ -17,6 +17,18 @@ Esse link sempre entrega a versão mais recente. Também dá para ver todas as v
 - Na primeira vez que você usa cada modelo, a Dorinha baixa esse modelo da internet (de cerca de 75 MB a 3 GB, conforme o modelo).
 - Se o Windows mostrar "O Windows protegeu o computador", clique em **Mais informações** → **Executar assim mesmo**. O aviso aparece porque o instalador ainda não tem assinatura digital.
 
+### Atualizar a Dorinha
+
+A partir da versão 0.4.0, a Dorinha se atualiza sozinha pela última release do GitHub:
+
+- Ao abrir, ela procura uma versão nova (no máximo uma vez por dia). Se houver, aparece o botão **Atualizar para X** no rodapé da barra lateral. Você também pode clicar em **Procurar atualização** ali.
+- O botão mostra as novidades. Em **Atualizar agora**, ela baixa o instalador, confere o tamanho e o SHA-256 publicado pelo GitHub, fecha, instala em modo silencioso e abre de novo já atualizada.
+- Não dá para atualizar durante uma transcrição.
+- Demandas, modelos baixados e chaves de API ficam onde estão.
+- A única coisa enviada é uma consulta pública ao GitHub. Para desligar a procura automática, desmarque a opção na janela de atualização.
+
+Quem está na 0.3.3 ou antes precisa instalar a 0.4.0 uma vez pelo link acima. Daí em diante, é pelo botão.
+
 ## Como usar
 
 1. **Arraste o vídeo ou áudio** para a área "Arraste o vídeo ou áudio aqui", ou clique nela para escolher o arquivo. Ela aceita MP4, MKV, MOV, AVI, WEBM, MP3, M4A, WAV, FLAC, OGG, AAC, WMA e OPUS. Se o arquivo estiver no Google Drive, baixe-o antes.

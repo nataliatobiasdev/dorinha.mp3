@@ -24,4 +24,17 @@ $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
 if (-not (Test-Path $compiler)) { throw 'Instale Inno Setup 6 para gerar o instalador.' }
 & $compiler installer.iss
 if ($LASTEXITCODE -ne 0) { throw 'Falha ao gerar o instalador.' }
+# Instalação silenciosa, como na atualização pelo botão: instala, instala de novo por cima e desinstala.
+$setup = Join-Path $PWD 'installer-output\Dorinha-Instalador.exe'
+$target = Join-Path $PWD 'build\instalacao-teste'
+foreach ($round in 1, 2) {
+    $install = Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/NORUN=1', ('/DIR="' + $target + '"')) -Wait -PassThru
+    if ($install.ExitCode -ne 0) { throw "A instalação silenciosa falhou (rodada $round, código $($install.ExitCode))." }
+    $installedResult = Join-Path $PWD 'build\self-test-instalado.txt'
+    Remove-Item -LiteralPath $installedResult -ErrorAction SilentlyContinue
+    $check = Start-Process -FilePath (Join-Path $target 'Dorinha.exe') -ArgumentList @('--self-test', ('"' + $installedResult + '"')) -Wait -PassThru
+    if ($check.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $installedResult) -or (Get-Content -Raw -LiteralPath $installedResult).Trim() -ne 'OK') { throw "O aplicativo instalado em modo silencioso falhou (rodada $round)." }
+}
+$uninstall = Start-Process -FilePath (Join-Path $target 'unins000.exe') -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') -Wait -PassThru
+if ($uninstall.ExitCode -ne 0) { throw 'A desinstalação silenciosa falhou.' }
 
