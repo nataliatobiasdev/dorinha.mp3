@@ -18,13 +18,11 @@ from .theme import set_prop, style_title_bar
 from .widgets import (Background, DemandView, DropZone, Field, GlassCard, PathPicker, PrimaryButton, ProgressView,
                       ReviewArea, SegmentedControl, Sidebar, StatusLabel)
 
-MODELS = ["tiny", "base", "small", "medium", "large-v3"]
+MODELS = ["medium", "large-v3", "large-v3-turbo"]
 MODEL_HINTS = {
-    "tiny": "Mais rápido, menos preciso.",
-    "base": "Rápido. Bom para testes.",
-    "small": "Leve e equilibrado.",
     "medium": "Equilibrado. Recomendado.",
-    "large-v3": "Mais preciso, mais lento. Usa mais memória.",
+    "large-v3": "O mais preciso e o mais lento. Usa mais memória.",
+    "large-v3-turbo": "Precisão próxima à do large-v3, mais leve. Bom para gravações difíceis.",
 }
 
 AUDIO_MODES = {"Automático": "auto", "Testar e escolher": "testar", "Desligado": "off"}

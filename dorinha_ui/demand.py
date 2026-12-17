@@ -11,14 +11,12 @@ from pathlib import Path
 
 # (file name, label, group). Groups: "main" = shown as big tiles, "tech" = technical list.
 FILES = [
-    ("transcricao_e_avaliacao.docx", "Documento revisado", "main"),
     ("transcricao.docx", "Documento da transcrição", "main"),
     ("texto_normalizado.txt", "Texto revisado", "main"),
     ("transcricao.txt", "Texto corrido", "main"),
-    ("transcricao_com_tempos.docx", "Documento com marcações de tempo", "main"),
-    ("transcricao_com_tempos.txt", "Texto com marcações de tempo", "tech"),
-    ("transcricao_original.txt", "Transcrição original", "tech"),
+    ("transcricao_com_tempos.txt", "Texto com marcações de tempo", "main"),
     ("audio_melhorado.wav", "Áudio tratado", "main"),
+    ("transcricao_original.txt", "Transcrição original", "tech"),
     ("audio_original.wav", "Áudio extraído", "tech"),
     ("amostras", "Amostras: início, meio e fim", "tech"),
     ("diagnostico_audio.json", "Diagnóstico do áudio", "tech"),
@@ -27,10 +25,15 @@ FILES = [
     ("avaliacao_qualidade.json", "Avaliação da IA", "tech"),
     ("tempos_processamento.json", "Tempos de processamento", "tech"),
     ("erro.txt", "Detalhes do erro", "tech"),
+    # Documentos de versões anteriores: aparecem só nas demandas antigas que os têm.
+    ("transcricao_e_avaliacao.docx", "Documento revisado (versão anterior)", "tech"),
+    ("transcricao_com_tempos.docx", "Documento com marcações de tempo (versão anterior)", "tech"),
     ("transcricao_e_texto_normalizado.docx", "Documento de versão anterior", "tech"),
 ]
-REVIEW_ONLY = {"transcricao_e_avaliacao.docx", "texto_normalizado.txt", "avaliacao_qualidade.json"}
-LEGACY = {"transcricao_e_texto_normalizado.docx"}
+REVIEW_ONLY = {"texto_normalizado.txt", "avaliacao_qualidade.json"}
+# Só listados quando existem: documentos antigos e o áudio tratado (sem tratamento, não há cópia).
+LEGACY = {"transcricao_e_avaliacao.docx", "transcricao_com_tempos.docx", "transcricao_e_texto_normalizado.docx",
+          "audio_melhorado.wav", "erro.txt"}
 KNOWN = {name for name, _, _ in FILES}
 
 QUALITY = {  # status from avaliacao_qualidade.json → (chip kind, chip text, message)

@@ -44,7 +44,7 @@ class ReviewTest(unittest.TestCase):
                 import shutil
                 progress({'stage': 'cleanup', 'action': 'Limpeza pulada.', 'status': 'pulado'})
                 progress({'stage': 'volume', 'action': 'Ajuste pulado.', 'status': 'pulado'})
-                shutil.copyfile(original, output)
+                return original   # sem tratamento: transcreve o áudio extraído
             diagnostic = {'falhas': [], 'tratamentos': [], 'lufs_integrado': -18, 'fracao_clipping': 0, 'contraste_energia_db': None, 'flatness_janelas_baixas': None}
             assessment = {'status': 'APROVADA', 'texto_normalizado': 'Olá, mundo.', 'alerta_documento': None}
             with patch.object(pipeline.imageio_ffmpeg, 'get_ffmpeg_exe', return_value='ffmpeg', create=True), \
@@ -67,10 +67,11 @@ class ReviewTest(unittest.TestCase):
                 self.assertIn('transcribe', stages)
                 self.assertEqual(events[-1]['percent'], 100)
                 self.assertEqual(events[-1]['step_statuses']['review'], 'concluido' if review and not local_stop else 'pulado')
-                self.assertTrue((job / 'audio_melhorado.wav').exists())
+                self.assertFalse((job / 'audio_melhorado.wav').exists())   # sem cópia idêntica do áudio
                 self.assertEqual((job / 'transcricao_original.txt').read_text(encoding='utf-8').strip(), 'Olá mundo.')
                 self.assertEqual((job / 'texto_normalizado.txt').exists(), review and not local_stop)
-                self.assertTrue((job / ('transcricao_e_avaliacao.docx' if review else 'transcricao.docx')).exists())
+                docs = sorted(f.name for f in job.iterdir() if f.suffix == '.docx')
+                self.assertEqual(docs, ['transcricao.docx'])   # um documento só, com ou sem revisão
                 self.assertEqual(json.loads((job / 'demanda.json').read_text(encoding='utf-8'))['revisao_ia'], review)
                 self.assertEqual(json.loads((job / 'tempos_processamento.json').read_text(encoding='utf-8'))['status'], 'concluido')
                 if local_stop:
@@ -96,6 +97,7 @@ class ReviewTest(unittest.TestCase):
                 progress({'stage': 'cleanup', 'action': 'Pulada', 'status': 'pulado'})
                 progress({'stage': 'volume', 'action': 'Pulado', 'status': 'pulado'})
                 shutil.copyfile(original, output)
+                return output
             class GPU:
                 def transcribe(self, *args, **kwargs):
                     def segments():

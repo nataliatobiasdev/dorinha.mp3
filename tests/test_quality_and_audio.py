@@ -106,8 +106,9 @@ class AudioTest(unittest.TestCase):
             self.assertEqual(sorted(x.name for x in Path(folder).iterdir()), ['audio_melhorado.wav', 'audio_original.wav'])
             self.assertEqual(report['tratamentos'], ['passo'])
             off = Path(folder) / 'sem.wav'
-            adaptive_audio.process(source, off, report, FFMPEG, lambda _: None, plan=adaptive_audio.treatment_plan({'problemas': []}, 'off'))
-            self.assertEqual(off.read_bytes(), before)
+            used = adaptive_audio.process(source, off, report, FFMPEG, lambda _: None, plan=adaptive_audio.treatment_plan({'problemas': []}, 'off'))
+            self.assertEqual(Path(used), source)      # sem tratamento: usa o original, sem cópia
+            self.assertFalse(off.exists())
 
     def test_failed_treatment_leaves_no_partial_output(self):
         with tempfile.TemporaryDirectory() as folder:

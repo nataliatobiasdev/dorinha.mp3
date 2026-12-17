@@ -143,6 +143,20 @@ class ModelFolderTest(unittest.TestCase):
                 download.assert_called_once()
 
 
+class ModelChoiceTest(unittest.TestCase):
+    def test_only_medium_large_and_turbo_are_offered(self):
+        from dorinha_ui.main_window import MODELS, MODEL_HINTS
+        self.assertEqual(MODELS, ['medium', 'large-v3', 'large-v3-turbo'])
+        self.assertEqual(set(MODEL_HINTS), set(MODELS))
+
+    def test_every_offered_model_has_a_repository(self):
+        from dorinha_ui.main_window import MODELS
+        self.assertEqual(model_runtime._repo('large-v3-turbo'), 'dropbox-dash/faster-whisper-large-v3-turbo')
+        self.assertEqual(model_runtime._repo('large-v3'), 'Systran/faster-whisper-large-v3')
+        for name in MODELS:
+            self.assertIn('/', model_runtime._repo(name))
+
+
 if __name__ == '__main__':
     unittest.main()
 
