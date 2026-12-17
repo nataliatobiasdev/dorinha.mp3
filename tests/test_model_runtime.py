@@ -13,6 +13,27 @@ class ModelCacheTest(unittest.TestCase):
         model_runtime._cached = None
         model_runtime._cuda_disabled = False
 
+    def test_retries_when_new_model_file_is_locked(self):
+        calls = []
+        def factory(name, **kwargs):
+            calls.append(name)
+            if len(calls) < 3:
+                raise RuntimeError("Unable to open file 'model.bin' in model 'x'")
+            return object()
+        with patch.object(model_runtime, 'cuda_available', return_value=False), \
+             patch.object(model_runtime.time, 'sleep') as sleep:
+            model, device, _ = model_runtime.get_model('tiny', factory)
+        self.assertIsNotNone(model)
+        self.assertEqual((device, len(calls), sleep.call_count), ('cpu', 3, 2))
+
+    def test_gives_up_after_repeated_open_failures(self):
+        def factory(name, **kwargs):
+            raise RuntimeError("Unable to open file 'model.bin'")
+        with patch.object(model_runtime, 'cuda_available', return_value=False), \
+             patch.object(model_runtime.time, 'sleep'):
+            with self.assertRaises(RuntimeError):
+                model_runtime.get_model('tiny', factory)
+
     def test_reuses_only_the_selected_model(self):
         calls = []
         def factory(name, **kwargs):

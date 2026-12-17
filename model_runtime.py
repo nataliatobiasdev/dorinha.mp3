@@ -2,6 +2,7 @@
 import ctypes
 import os
 import threading
+import time
 
 _lock = threading.Lock()
 _cached = None
@@ -30,6 +31,18 @@ def cuda_error(exc):
     return any(marker in message for marker in ('cuda', 'cudnn', 'cublas', 'out of memory', 'gpu'))
 
 
+def _create(factory, name, device, compute_type, attempts=4, wait=3.0):
+    # Logo após o download, o antivírus do Windows pode segurar o model.bin por
+    # alguns segundos e o CTranslate2 falha com "Unable to open file". Tenta de novo.
+    for attempt in range(attempts):
+        try:
+            return factory(name, device=device, compute_type=compute_type)
+        except Exception as exc:
+            if 'unable to open file' not in str(exc).lower() or attempt == attempts - 1:
+                raise
+            time.sleep(wait)
+
+
 def get_model(name, factory, force_cpu=False):
     global _cached, _cuda_disabled
     with _lock:
@@ -39,13 +52,13 @@ def get_model(name, factory, force_cpu=False):
         # Limita o cache para não manter vários modelos grandes na memória.
         _cached = None
         try:
-            instance = factory(name, device=device, compute_type='float16' if device == 'cuda' else 'int8')
+            instance = _create(factory, name, device, 'float16' if device == 'cuda' else 'int8')
         except Exception as exc:
             if device != 'cuda' or not cuda_error(exc):
                 raise
             _cuda_disabled = True
             device = 'cpu'
-            instance = factory(name, device='cpu', compute_type='int8')
+            instance = _create(factory, name, 'cpu', 'int8')
         _cached = {'name': name, 'device': device, 'factory': factory, 'model': instance}
         return instance, device, False
 
