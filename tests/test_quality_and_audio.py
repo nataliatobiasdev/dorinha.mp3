@@ -45,7 +45,7 @@ class AudioTest(unittest.TestCase):
             def analyze(path, ffmpeg):
                 middle = Path(path).stem == 'meio'
                 return {'lufs_integrado': -25 if middle else -16, 'fracao_clipping': 0,
-                        'contraste_energia_db': 8 if middle else 20,
+                        'contraste_energia_db': 8 if middle else 20, 'flatness_janelas_baixas': 0.5,
                         'falhas': ['Possível ruído de fundo'] if middle else []}
             with patch.object(adaptive_audio, 'analyze', side_effect=analyze):
                 report = adaptive_audio.analyze_samples(source, 'ffmpeg', Path(folder) / 'amostras')

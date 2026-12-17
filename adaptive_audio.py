@@ -25,7 +25,7 @@ def extract(ffmpeg, source, target):
 
 def analyze(wav_path, ffmpeg):
     """Usa janelas de 20 ms. SNR é aproximação, não uma medição de referência."""
-    rms, clipped, count = [], 0, 0
+    rms, flatness, clipped, count = [], [], 0, 0
     with wave.open(str(wav_path), 'rb') as audio:
         rate = audio.getframerate()
         if audio.getnchannels() != 1 or audio.getsampwidth() != 2 or rate != 16000:
@@ -39,11 +39,16 @@ def analyze(wav_path, ffmpeg):
             clipped += int(np.count_nonzero(np.abs(samples) >= 0.999))
             usable = len(samples) // 320 * 320
             if usable:
-                rms.extend(np.sqrt(np.mean(samples[:usable].reshape(-1, 320) ** 2, axis=1)).tolist())
+                frames = samples[:usable].reshape(-1, 320)
+                rms.extend(np.sqrt(np.mean(frames ** 2, axis=1)).tolist())
+                spectrum = np.abs(np.fft.rfft(frames * np.hanning(320), axis=1)) ** 2 + 1e-12
+                flatness.extend((np.exp(np.mean(np.log(spectrum), axis=1)) / np.mean(spectrum, axis=1)).tolist())
     if not count:
         raise ValueError('O arquivo não contém amostras de áudio.')
     rms = np.asarray(rms, dtype=np.float64)
+    flatness = np.asarray(flatness, dtype=np.float64)
     p10, p90 = (np.percentile(rms, [10, 90]) if len(rms) else (0.0, 0.0))
+    quiet_flatness = float(np.median(flatness[rms <= np.percentile(rms, 20)])) if len(rms) else None
     # Não se apresenta SNR se não houver contraste suficiente entre janelas.
     snr = float(20 * np.log10((p90 + 1e-9) / (p10 + 1e-9))) if p90 > 0.001 and p10 > 0.0001 else None
     clip_ratio = clipped / count
@@ -58,10 +63,10 @@ def analyze(wav_path, ffmpeg):
         faults.append('Possível clipping: pelo menos 0,1% das amostras junto ao limite digital.')
     if lufs is not None and lufs < -20:
         faults.append('Volume integrado abaixo de -20 LUFS.')
-    if snr is not None and snr < 12 and p10 > 0.003:
-        faults.append('Possível ruído de fundo: pouco contraste entre janelas de energia baixa e alta.')
+    if snr is not None and snr < 12 and p10 > 0.003 and quiet_flatness is not None and quiet_flatness > 0.45:
+        faults.append('Possível ruído de fundo: baixo contraste de energia e espectro plano em janelas de menor energia.')
     return {'lufs_integrado': lufs, 'fracao_clipping': clip_ratio,
-            'contraste_energia_db': snr, 'rms_janelas_p10': float(p10),
+            'contraste_energia_db': snr, 'rms_janelas_p10': float(p10), 'flatness_janelas_baixas': quiet_flatness,
             'falhas': faults, 'tratamentos': [],
             'limitacoes': ['O contraste de energia é apenas um indicador aproximado, não SNR calibrado.',
                            'Codec, voz robotizada e reverberação não são diagnosticados automaticamente.',
@@ -89,7 +94,8 @@ def analyze_samples(wav_path, ffmpeg, destination, seconds=10):
             results.append({'amostra': name, 'inicio_segundos': start / rate,
                             'duracao_segundos': size / rate, 'arquivo': str(Path('amostras') / path.name),
                             'lufs_integrado': report['lufs_integrado'], 'fracao_clipping': report['fracao_clipping'],
-                            'contraste_energia_db': report['contraste_energia_db'], 'falhas': report['falhas']})
+                            'contraste_energia_db': report['contraste_energia_db'],
+                            'flatness_janelas_baixas': report['flatness_janelas_baixas'], 'falhas': report['falhas']})
     def state(report, prefix):
         return any(item.startswith(prefix) for item in report['falhas'])
     noise = [state(report, 'Possível ruído') for report in results]

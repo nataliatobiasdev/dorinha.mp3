@@ -112,7 +112,7 @@ def run_job(video, folder, key, model, progress, job_created=None, review=True):
     save_document(job / 'transcricao.docx', video, text, confidence, diagnostic)
     if review:
         metadata = {'falhas_audio': diagnostic['falhas'], 'tratamentos_aplicados': diagnostic['tratamentos'],
-                    'metricas_audio': {k: diagnostic[k] for k in ('lufs_integrado', 'fracao_clipping', 'contraste_energia_db')},
+                    'metricas_audio': {k: diagnostic[k] for k in ('lufs_integrado', 'fracao_clipping', 'contraste_energia_db', 'flatness_janelas_baixas')},
                     'amostras': diagnostic['analise_amostras'],
                     'confianca': confidence}
         assessment = quality_gate.normalize(text, key, progress, metadata)

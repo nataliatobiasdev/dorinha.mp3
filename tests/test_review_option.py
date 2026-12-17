@@ -46,7 +46,7 @@ class ReviewTest(unittest.TestCase):
             def process(original, output, diagnostic, ffmpeg, progress):
                 import shutil
                 shutil.copyfile(original, output)
-            diagnostic = {'falhas': [], 'tratamentos': [], 'lufs_integrado': -18, 'fracao_clipping': 0, 'contraste_energia_db': None}
+            diagnostic = {'falhas': [], 'tratamentos': [], 'lufs_integrado': -18, 'fracao_clipping': 0, 'contraste_energia_db': None, 'flatness_janelas_baixas': None}
             assessment = {'status': 'APROVADA', 'texto_normalizado': 'Olá, mundo.', 'alerta_documento': None}
             with patch.object(pipeline.imageio_ffmpeg, 'get_ffmpeg_exe', return_value='ffmpeg', create=True), \
                  patch.object(pipeline.adaptive_audio, 'extract', side_effect=extract), \
