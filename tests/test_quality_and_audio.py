@@ -25,9 +25,9 @@ class AudioTest(unittest.TestCase):
                       'tratamentos': [], 'limitacoes': [], 'lufs_integrado': -25,
                       'analise_amostras': {'janelas_se_sobrepoem': False,
                           'comparacao': {'volume': 'divergem', 'ruido': 'divergem', 'clipping': 'concordam'},
-                          'amostras': [{'lufs_integrado': -25, 'falhas': ['Possível ruído']},
-                                       {'lufs_integrado': -18, 'falhas': []},
-                                       {'lufs_integrado': -25, 'falhas': ['Possível ruído']}]}}
+                          'amostras': [{'lufs_integrado': -25, 'falhas': ['Possível ruído'], 'ruido_indicativo': True},
+                                       {'lufs_integrado': -18, 'falhas': [], 'ruido_indicativo': False},
+                                       {'lufs_integrado': -25, 'falhas': ['Possível ruído'], 'ruido_indicativo': True}]}}
             with patch.object(adaptive_audio, '_run') as command:
                 adaptive_audio.process(source, out, report, 'ffmpeg', lambda _: None)
                 command.assert_not_called()
@@ -53,6 +53,12 @@ class AudioTest(unittest.TestCase):
             self.assertEqual(report['comparacao']['volume'], 'divergem')
             self.assertEqual(report['comparacao']['ruido'], 'divergem')
             self.assertFalse(report['janelas_se_sobrepoem'])
+            inconclusive = {'lufs_integrado': None, 'fracao_clipping': 0,
+                            'contraste_energia_db': None, 'flatness_janelas_baixas': None, 'falhas': []}
+            with patch.object(adaptive_audio, 'analyze', return_value=inconclusive):
+                report = adaptive_audio.analyze_samples(source, 'ffmpeg', Path(folder) / 'outras_amostras')
+            self.assertEqual(report['comparacao']['ruido'], 'indeterminada')
+            self.assertEqual(report['comparacao']['volume'], 'indeterminada')
 
     def test_low_clipped_audio_is_not_amplified(self):
         with tempfile.TemporaryDirectory() as folder:

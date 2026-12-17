@@ -91,14 +91,16 @@ def analyze_samples(wav_path, ffmpeg, destination, seconds=10):
                 part.setframerate(rate)
                 part.writeframes(source.readframes(size))
             report = analyze(path, ffmpeg)
+            noise_assessed = report['contraste_energia_db'] is not None and report['flatness_janelas_baixas'] is not None
             results.append({'amostra': name, 'inicio_segundos': start / rate,
                             'duracao_segundos': size / rate, 'arquivo': str(Path('amostras') / path.name),
                             'lufs_integrado': report['lufs_integrado'], 'fracao_clipping': report['fracao_clipping'],
                             'contraste_energia_db': report['contraste_energia_db'],
-                            'flatness_janelas_baixas': report['flatness_janelas_baixas'], 'falhas': report['falhas']})
+                            'flatness_janelas_baixas': report['flatness_janelas_baixas'], 'falhas': report['falhas'],
+                            'ruido_indicativo': any(item.startswith('Possível ruído') for item in report['falhas']) if noise_assessed else None})
     def state(report, prefix):
         return any(item.startswith(prefix) for item in report['falhas'])
-    noise = [state(report, 'Possível ruído') for report in results]
+    noise = [report['ruido_indicativo'] for report in results]
     low = [report['lufs_integrado'] < -20 if report['lufs_integrado'] is not None else None for report in results]
     clip = [state(report, 'Possível clipping') for report in results]
     def agreement(values):
@@ -119,7 +121,7 @@ def process(source, output, diagnostic, ffmpeg, progress):
         # Exigir concordância em amostras distintas evita tratar todo o arquivo
         # a partir de um único trecho suspeito ou de três janelas sobrepostas.
         independent = not sample_report['janelas_se_sobrepoem']
-        noise = noise and independent and all(any(x.startswith('Possível ruído') for x in sample['falhas']) for sample in sample_list)
+        noise = noise and independent and all(sample['ruido_indicativo'] is True for sample in sample_list)
         low = low and independent and all(sample['lufs_integrado'] is not None and sample['lufs_integrado'] < -20 for sample in sample_list)
         if not independent:
             diagnostic['limitacoes'].append('Arquivo curto: amostras sobrepostas; correções globais automáticas foram omitidas.')
