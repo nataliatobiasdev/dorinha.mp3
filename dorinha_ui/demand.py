@@ -32,7 +32,7 @@ KNOWN = {name for name, _, _ in FILES}
 QUALITY = {  # status from avaliacao_qualidade.json → (chip kind, chip text, message)
     "APROVADA": ("success", "Aprovada", "A revisão não encontrou problemas de coesão."),
     "APROVADA_COM_RESSALVAS": ("info", "Com ressalvas", "Há trechos para conferir com o áudio."),
-    "REPROVADA": ("danger", "Confira o áudio", "A transcrição pode estar comprometida. O texto revisado não foi gerado."),
+    "REPROVADA": ("danger", "Confira o áudio", "A transcrição pode estar comprometida. Confira o texto revisado com o áudio."),
 }
 
 

@@ -129,13 +129,16 @@ class GateTest(unittest.TestCase):
         session.post.return_value = response
         return session
 
-    def test_rejected_does_not_use_generated_text(self):
+    def test_rejected_still_returns_normalized_text_and_attention(self):
         result = {'status': 'REPROVADA', 'score_coesao': 2, 'diagnostico_ia': 'Trecho incoerente.',
-                  'alerta_documento': 'Confira o áudio.', 'texto_normalizado': 'texto inventado'}
+                  'alerta_documento': 'Confira o áudio.', 'texto_normalizado': 'Texto revisado.',
+                  'trechos_atencao': [{'trecho': 'Texto', 'motivo': 'baixa confiança'}, 'lixo']}
         session = self.session(self.response(result))
         with patch.object(quality_gate.requests, 'Session', return_value=session, create=True):
             out = quality_gate.normalize('texto original', 'chave-ficticia', lambda _: None, {'falhas_audio': []})
-        self.assertEqual(out['texto_normalizado'], 'texto original')
+        self.assertEqual(out['status'], 'REPROVADA')
+        self.assertEqual(out['texto_normalizado'], 'Texto revisado.')
+        self.assertEqual(out['trechos_atencao'], [{'trecho': 'Texto', 'motivo': 'baixa confiança'}])
         self.assertEqual(session.post.call_args.kwargs['json']['response_format'], {'type': 'json_object'})
         self.assertEqual(session.post.call_args.kwargs['json']['temperature'], 0.1)
         self.assertEqual(session.post.call_args.kwargs['timeout'], (10, 120))

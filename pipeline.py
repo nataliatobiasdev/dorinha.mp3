@@ -48,9 +48,16 @@ def save_document(path, video, text, confidence, diagnostic, assessment=None):
     doc.add_heading('Transcrição original', level=1)
     for paragraph in text.splitlines():
         doc.add_paragraph(paragraph)
-    if assessment and assessment['status'] != 'REPROVADA':
+    if assessment and assessment.get('origem') != 'local':
         doc.add_page_break()
         doc.add_heading('Texto normalizado', level=1)
+        if assessment['status'] == 'REPROVADA':
+            doc.add_paragraph('A IA considerou o texto comprometido. Use esta versão só depois de conferir o áudio.')
+        if assessment.get('trechos_atencao'):
+            doc.add_heading('Trechos para conferir com o áudio', level=2)
+            for item in assessment['trechos_atencao']:
+                doc.add_paragraph(f"“{item['trecho']}”" + (f" — {item['motivo']}" if item['motivo'] else ''), style='List Bullet')
+            doc.add_heading('Texto completo', level=2)
         for paragraph in assessment['texto_normalizado'].splitlines():
             if paragraph.strip():
                 doc.add_paragraph(paragraph)
@@ -161,7 +168,7 @@ def _run_job(video, folder, key, model, tracker, job_created, review):
                 tracker.emit('review', 'Verificando se o texto faz sentido e ajustando a pontuação.', fraction=data.get('fraction'))
             assessment = quality_gate.normalize(text, key, review_progress, metadata)
         adaptive_audio.write_json(job / 'avaliacao_qualidade.json', assessment)
-        if assessment['status'] != 'REPROVADA':
+        if assessment.get('origem') != 'local':
             (job / 'texto_normalizado.txt').write_text(assessment['texto_normalizado'], encoding='utf-8')
         tracker.emit('document', 'Preparando o documento final.')
         save_document(job / 'transcricao_e_avaliacao.docx', video, text, confidence, diagnostic, assessment)
