@@ -48,9 +48,13 @@ def models_dir():
     return Path(base) / 'Dorinha' / 'modelos'
 
 
+# O repositório do turbo mudou de dono no Hugging Face; o endereço antigo só redireciona.
+REPOS = {'large-v3-turbo': 'dropbox-dash/faster-whisper-large-v3-turbo'}
+
+
 def _repo(name):
     from faster_whisper.utils import _MODELS
-    return name if '/' in name else _MODELS[name]
+    return name if '/' in name else REPOS.get(name) or _MODELS[name]
 
 
 def _complete(folder):

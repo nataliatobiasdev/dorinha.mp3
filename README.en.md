@@ -27,11 +27,11 @@ This link always gives you the latest version. You can see every version and its
 
    | Model | When to use it |
    |---|---|
-   | `tiny` | Fastest, least accurate. |
-   | `base` | Fast. Good for testing. |
-   | `small` | Light and balanced. |
    | `medium` | Balanced. **Recommended.** |
-   | `large-v3` | Most accurate and slowest. Uses more memory. Good for hard recordings. |
+   | `large-v3` | Most accurate and slowest. Uses more memory. |
+   | `large-v3-turbo` | Close to `large-v3` accuracy, lighter. Good for hard recordings. |
+
+   The first time you use a model, Dorinha downloads it: about 1.5 GB (`medium`), 3 GB (`large-v3`) or 1.6 GB (`large-v3-turbo`).
 
 4. Pick the **Tratamento do áudio** (audio treatment) mode. See [below](#audio-treatment).
 5. If you want, turn on the **Área de revisão agêntica** (AI review area) and choose Gemini or DeepSeek. See [below](#ai-review-area-optional).
@@ -147,7 +147,7 @@ The cost is low: a one-hour lecture usually costs a few US cents. See current pr
 - **NVIDIA GPU:** if there is a CUDA-capable card, Dorinha uses the GPU. If the GPU fails, it carries on on the CPU without losing what it already transcribed.
 - **Models** are stored in `%LOCALAPPDATA%\Dorinha\modelos` as regular files. A model already in the Hugging Face cache is reused without downloading it again. If the model file can't be opened ("Unable to open file 'model.bin'"), Dorinha deletes that model and downloads it again once.
 - **If something fails,** the `erro.txt` file in the demand folder has the technical details.
-- **Weak, muffled or noisy audio:** see [Audio treatment](#audio-treatment). For hard recordings, the `medium` or `large-v3` model helps most. Echo and robotic voice are flagged, not removed.
+- **Weak, muffled or noisy audio:** see [Audio treatment](#audio-treatment). For hard recordings, the `large-v3` or `large-v3-turbo` model helps most. Echo and robotic voice are flagged, not removed.
 - **Part of the speech has no text:** if less than 80% of the detected speech becomes text, the document warns you. Check those passages in the audio using the timestamped version.
 - **Very repetitive text or very low confidence:** Dorinha skips the online review, at no cost, and delivers the raw text with a warning.
 - WAV files are uncompressed and can get large. You can delete them afterwards if you don't need them.

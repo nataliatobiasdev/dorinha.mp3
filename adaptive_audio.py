@@ -254,7 +254,7 @@ def analyze(wav_path, ffmpeg, integrated_lufs=None, loudness=None):
         fault('grave', 'Ruído grave forte (vento, vibração, ar-condicionado ou microfone na mesa).')
     if high_ratio is not None and high_ratio < LIMITS['abafada_fracao']:
         fault('abafada', 'Voz abafada: quase não há energia acima de 1 kHz, onde ficam as consoantes. '
-                         'Microfone distante, coberto ou gravação comprimida; prefira o modelo large-v3.')
+                         'Microfone distante, coberto ou gravação comprimida; prefira o modelo large-v3 ou large-v3-turbo.')
     if bandwidth is not None and bandwidth < LIMITS['banda_hz']:
         fault('banda', f'Banda limitada a cerca de {bandwidth / 1000:.1f} kHz (telefone, videochamada ou compressão forte).')
     if variation is not None and variation > LIMITS['variacao_nivel_db']:

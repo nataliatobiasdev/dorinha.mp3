@@ -25,11 +25,11 @@ Esse link sempre entrega a versão mais recente. Também dá para ver todas as v
 
    | Modelo | Quando usar |
    |---|---|
-   | `tiny` | Mais rápido, menos preciso. |
-   | `base` | Rápido. Bom para testes. |
-   | `small` | Leve e equilibrado. |
    | `medium` | Equilibrado. **Recomendado.** |
-   | `large-v3` | Mais preciso e mais lento. Usa mais memória. Bom para gravações difíceis. |
+   | `large-v3` | O mais preciso e o mais lento. Usa mais memória. |
+   | `large-v3-turbo` | Precisão próxima à do `large-v3`, mais leve. Bom para gravações difíceis. |
+
+   Na primeira vez que você usa um modelo, a Dorinha baixa esse modelo da internet: cerca de 1,5 GB (`medium`), 3 GB (`large-v3`) ou 1,6 GB (`large-v3-turbo`).
 
 4. Se quiser, ligue a **Área de revisão agêntica** e escolha Gemini ou DeepSeek (veja [abaixo](#área-de-revisão-agêntica-opcional)).
 5. Escolha o modo de **Tratamento do áudio** (veja [abaixo](#tratamento-do-áudio)).
@@ -163,7 +163,7 @@ Os arquivos WAV não são comprimidos e podem ficar grandes. Se você não preci
 - **GPU NVIDIA:** se houver uma placa compatível com CUDA, a Dorinha usa a GPU. Se ela falhar, a Dorinha continua na CPU sem perder o que já transcreveu.
 - **Modelos:** ficam em `%LOCALAPPDATA%\Dorinha\modelos`, como arquivos comuns. Um modelo que já estava no cache do Hugging Face é reaproveitado sem baixar de novo. Se o arquivo do modelo não abrir (erro "Unable to open file 'model.bin'"), a Dorinha apaga esse modelo e baixa de novo uma vez.
 - **Se algo falhar,** o arquivo `erro.txt` na pasta da demanda traz os detalhes técnicos.
-- **Áudio fraco, abafado ou com ruído:** veja [Tratamento do áudio](#tratamento-do-áudio). Para gravações difíceis, o que mais ajuda é o modelo `medium` ou `large-v3`. Eco e voz robotizada não são removidos, só sinalizados.
+- **Áudio fraco, abafado ou com ruído:** veja [Tratamento do áudio](#tratamento-do-áudio). Para gravações difíceis, o que mais ajuda é o modelo `large-v3` ou `large-v3-turbo`. Eco e voz robotizada não são removidos, só sinalizados.
 - **Parte da fala sem texto:** se menos de 80% da fala detectada virar texto, o documento avisa. Confira esses trechos no áudio usando a versão com marcações de tempo.
 - **Texto muito repetitivo ou com confiança muito baixa:** a Dorinha pula a revisão online, sem custo, e entrega o texto bruto com um aviso.
 - Se a revisão falhar, a transcrição e os áudios continuam na pasta da demanda.
