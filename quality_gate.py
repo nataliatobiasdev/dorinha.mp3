@@ -10,7 +10,10 @@ SYSTEM_PROMPT = ("Você é um validador e normalizador de transcrições de pale
     "não resuma, preserve as incertezas. Avalie coesão e retorne exclusivamente JSON válido "
     "com status APROVADA, APROVADA_COM_RESSALVAS ou REPROVADA; score_coesao numérico entre "
     "0 e 10; diagnostico_ia como texto; alerta_documento como texto ou null; e texto_normalizado "
-    "como texto integral corrigido. Se REPROVADA, devolva o texto original. "
+    "como texto integral corrigido, sempre, mesmo se REPROVADA: corrija pontuação e grafia sem inventar "
+    "conteúdo e mantenha entre colchetes [inaudível] ou [?] onde não houver certeza; e trechos_atencao "
+    "como lista de objetos com trecho (cópia curta do texto normalizado) e motivo, para as partes com menor "
+    "confiança que merecem conferência com o áudio (lista vazia se não houver). "
     "Sinalize falhas, lacunas e repetições suspeitas, sem afirmar que ouviu o áudio.")
 VALID_STATUS = {'APROVADA', 'APROVADA_COM_RESSALVAS', 'REPROVADA'}
 
@@ -76,6 +79,11 @@ def normalize(text, key, progress, metadata):
                     or not isinstance(result['texto_normalizado'], str) or not result['texto_normalizado'].strip()
                     or not (result['alerta_documento'] is None or isinstance(result['alerta_documento'], str))):
                     raise ValueError('campos inválidos')
+                attention = result.get('trechos_atencao') or []
+                if not isinstance(attention, list):
+                    raise ValueError('campos inválidos')
+                result['trechos_atencao'] = [{'trecho': str(a.get('trecho', '')).strip(), 'motivo': str(a.get('motivo', '')).strip()}
+                                             for a in attention if isinstance(a, dict) and str(a.get('trecho', '')).strip()]
             except (KeyError, TypeError, ValueError) as exc:
                 raise ValueError('A avaliação da IA retornou JSON inválido. A transcrição original foi preservada.') from exc
             results.append(result)
@@ -84,10 +92,11 @@ def normalize(text, key, progress, metadata):
     status = max((r['status'] for r in results), key=rank.get)
     if status == 'APROVADA' and metadata.get('confianca', {}).get('avisos'):
         status = 'APROVADA_COM_RESSALVAS'
-    # Qualquer trecho reprovado bloqueia a normalização do documento inteiro.
-    normalized = text if status == 'REPROVADA' else '\n\n'.join(r['texto_normalizado'].strip() for r in results)
+    # O texto normalizado vem sempre; os trechos de menor confiança seguem marcados para conferência.
+    normalized = '\n\n'.join(r['texto_normalizado'].strip() for r in results)
     return {'status': status, 'score_coesao': min(r['score_coesao'] for r in results),
             'diagnostico_ia': ' '.join(r['diagnostico_ia'].strip() for r in results),
             'alerta_documento': ' '.join(r['alerta_documento'].strip() for r in results if r['alerta_documento']) or None,
-            'texto_normalizado': normalized, 'avaliacoes_por_trecho': results}
+            'texto_normalizado': normalized,
+            'trechos_atencao': [a for r in results for a in r['trechos_atencao']], 'avaliacoes_por_trecho': results}
 
