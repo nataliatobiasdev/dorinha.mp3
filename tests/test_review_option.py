@@ -54,6 +54,7 @@ class ReviewTest(unittest.TestCase):
                  patch.object(pipeline.adaptive_audio, 'treatment_plan', return_value={'cleanup': False, 'volume': False}), \
                  patch.object(pipeline.adaptive_audio, 'process', side_effect=process), \
                  patch.object(pipeline, 'WhisperModel', WhisperStub), \
+                 patch.object(pipeline.model_runtime, 'model_path', side_effect=lambda name, fresh=False: name), \
                  patch.object(pipeline, 'Document', DocumentStub), \
                  patch.object(pipeline.quality_gate, 'local_rejection', return_value='Trecho comprometido' if local_stop else None), \
                  patch.object(pipeline.quality_gate, 'normalize', return_value=assessment) as normalize:

@@ -161,7 +161,8 @@ Os arquivos WAV não são comprimidos e podem ficar grandes. Se você não preci
 
 - **Confira sempre com o áudio.** A transcrição pode ter erros, omissões ou dados sensíveis. O selo de qualidade é uma sugestão, não uma garantia.
 - **GPU NVIDIA:** se houver uma placa compatível com CUDA, a Dorinha usa a GPU. Se ela falhar, a Dorinha continua na CPU sem perder o que já transcreveu.
-- **Erro "Unable to open file 'model.bin'" logo após instalar:** feche a Dorinha pelo X, abra de novo e transcreva outra vez. O modelo já baixado continua no computador.
+- **Modelos:** ficam em `%LOCALAPPDATA%\Dorinha\modelos`, como arquivos comuns. Um modelo que já estava no cache do Hugging Face é reaproveitado sem baixar de novo. Se o arquivo do modelo não abrir (erro "Unable to open file 'model.bin'"), a Dorinha apaga esse modelo e baixa de novo uma vez.
+- **Se algo falhar,** o arquivo `erro.txt` na pasta da demanda traz os detalhes técnicos.
 - **Áudio fraco, abafado ou com ruído:** veja [Tratamento do áudio](#tratamento-do-áudio). Para gravações difíceis, o que mais ajuda é o modelo `medium` ou `large-v3`. Eco e voz robotizada não são removidos, só sinalizados.
 - **Parte da fala sem texto:** se menos de 80% da fala detectada virar texto, o documento avisa. Confira esses trechos no áudio usando a versão com marcações de tempo.
 - **Texto muito repetitivo ou com confiança muito baixa:** a Dorinha pula a revisão online, sem custo, e entrega o texto bruto com um aviso.

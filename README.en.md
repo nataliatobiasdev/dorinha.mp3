@@ -145,7 +145,8 @@ The cost is low: a one-hour lecture usually costs a few US cents. See current pr
 
 - **Always check against the audio.** The transcript may have errors, omissions or sensitive data. The quality badge is a suggestion, not a guarantee.
 - **NVIDIA GPU:** if there is a CUDA-capable card, Dorinha uses the GPU. If the GPU fails, it carries on on the CPU without losing what it already transcribed.
-- **"Unable to open file 'model.bin'" right after installing:** close Dorinha, open it again and transcribe again. The downloaded model stays on your computer.
+- **Models** are stored in `%LOCALAPPDATA%\Dorinha\modelos` as regular files. A model already in the Hugging Face cache is reused without downloading it again. If the model file can't be opened ("Unable to open file 'model.bin'"), Dorinha deletes that model and downloads it again once.
+- **If something fails,** the `erro.txt` file in the demand folder has the technical details.
 - **Weak, muffled or noisy audio:** see [Audio treatment](#audio-treatment). For hard recordings, the `medium` or `large-v3` model helps most. Echo and robotic voice are flagged, not removed.
 - **Part of the speech has no text:** if less than 80% of the detected speech becomes text, the document warns you. Check those passages in the audio using the timestamped version.
 - **Very repetitive text or very low confidence:** Dorinha skips the online review, at no cost, and delivers the raw text with a warning.
