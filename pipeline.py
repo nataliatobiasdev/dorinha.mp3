@@ -12,6 +12,7 @@ from faster_whisper import WhisperModel
 
 import adaptive_audio
 import quality_gate
+from progress_tracker import ProgressTracker
 
 
 def format_time(seconds):
@@ -19,10 +20,6 @@ def format_time(seconds):
     h, remainder = divmod(seconds, 3600)
     m, s = divmod(remainder, 60)
     return f'{h}:{m:02d}:{s:02d}' if h else f'{m}:{s:02d}'
-
-
-def event(progress, stage, action, fraction=None, detail='Tempo restante ainda indisponível.'):
-    progress({'stage': stage, 'action': action, 'fraction': fraction, 'detail': detail})
 
 
 def save_document(path, video, text, confidence, diagnostic, assessment=None):
@@ -58,28 +55,41 @@ def save_document(path, video, text, confidence, diagnostic, assessment=None):
 
 
 def run_job(video, folder, key, model, progress, job_created=None, review=True):
+    tracker = ProgressTracker(progress, review=review)
+    try:
+        return _run_job(video, folder, key, model, tracker, job_created, review)
+    except Exception:
+        tracker.fail()
+        raise
+
+
+def _run_job(video, folder, key, model, tracker, job_created, review):
+    tracker.emit('extract', 'Preparando o áudio do arquivo.')
     job = Path(tempfile.mkdtemp(prefix=Path(video).stem + '_', dir=Path(folder)))
     adaptive_audio.write_json(job / 'demanda.json', {'video_original': str(Path(video).resolve()), 'revisao_ia': review})
     if job_created:
         job_created(job)
     raw_path, original, audio = job / 'transcricao_original.txt', job / 'audio_original.wav', job / 'audio_melhorado.wav'
     ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
-    event(progress, 'prepare', 'Extraindo o áudio original.')
+    tracker.emit('extract', 'Extraindo o áudio do arquivo.')
     adaptive_audio.extract(ffmpeg, video, original)
-    event(progress, 'prepare', 'Analisando volume, picos e possível ruído.')
+    tracker.emit('analyze', 'Verificando volume e ruídos do áudio.')
     diagnostic = adaptive_audio.analyze(original, ffmpeg)
-    event(progress, 'prepare', 'Comparando amostras do início, meio e fim.')
+    tracker.emit('analyze', 'Comparando o começo, o meio e o fim da gravação.')
     diagnostic['analise_amostras'] = adaptive_audio.analyze_samples(original, ffmpeg, job / 'amostras')
     adaptive_audio.write_json(job / 'diagnostico_audio.json', diagnostic)
-    adaptive_audio.process(original, audio, diagnostic, ffmpeg,
-                           lambda action: event(progress, 'prepare', action))
+    plan = adaptive_audio.treatment_plan(diagnostic)
+    tracker.configure(cleanup=plan['cleanup'], volume=plan['volume'])
+    def treatment_event(data):
+        tracker.emit(data['stage'], data['action'], fraction=data.get('fraction'), status=data.get('status', 'em_andamento'))
+    adaptive_audio.process(original, audio, diagnostic, ffmpeg, treatment_event, plan=plan)
     adaptive_audio.write_json(job / 'diagnostico_audio.json', diagnostic)
-    event(progress, 'model', 'Carregando o modelo local. No primeiro uso, ele será baixado.')
+    tracker.emit('transcribe', 'Preparando o reconhecimento de fala. No primeiro uso, pode ser necessário baixar arquivos.')
     whisper = WhisperModel(model, device='cpu', compute_type='int8')
     with wave.open(str(audio), 'rb') as source:
         duration = source.getnframes() / source.getframerate()
-    started = time.monotonic()
-    event(progress, 'transcribe', 'Transcrevendo no computador.', 0, 'Estimando o tempo da transcrição…')
+    tracker.begin_measurement()
+    tracker.emit('transcribe', 'Transformando a fala em texto no computador.', fraction=0)
     segments, _ = whisper.transcribe(str(audio), language='pt', beam_size=5, vad_filter=True,
                                      condition_on_previous_text=False)
     segment_data = []
@@ -96,32 +106,35 @@ def run_job(video, folder, key, model, progress, job_created=None, review=True):
             segfile.flush()
             fraction = min(max(segment.end / duration, 0), 1) if duration else None
             detail = f'{format_time(segment.end)} de {format_time(duration)} de áudio'
-            elapsed = time.monotonic() - started
-            if fraction and fraction >= 0.05 and elapsed >= 10:
-                remaining = elapsed * (1 - fraction) / fraction
-                detail += f' · cerca de {max(1, round(remaining / 60))} min para terminar esta etapa'
-            else:
-                detail += ' · calculando tempo restante'
-            event(progress, 'transcribe', 'Transcrevendo no computador.', fraction, detail)
+            tracker.emit('transcribe', 'Transformando a fala em texto: ' + detail + '.', fraction=fraction)
     text = raw_path.read_text(encoding='utf-8').strip()
     if not text:
         raise ValueError('Nenhuma fala foi reconhecida. Confira o áudio e tente outro modelo.')
     confidence = quality_gate.local_flags(text, segment_data)
     adaptive_audio.write_json(job / 'confianca_transcricao.json', confidence)
     # Documento bruto é preservado inclusive se a chamada de IA falhar.
-    save_document(job / 'transcricao.docx', video, text, confidence, diagnostic)
+    try:
+        save_document(job / 'transcricao.docx', video, text, confidence, diagnostic)
+    except Exception:
+        tracker.emit('document', 'Preparando o documento da transcrição.')
+        raise
     if review:
+        tracker.emit('review', 'Verificando se o texto faz sentido e ajustando a pontuação.', fraction=0)
         metadata = {'falhas_audio': diagnostic['falhas'], 'tratamentos_aplicados': diagnostic['tratamentos'],
                     'metricas_audio': {k: diagnostic[k] for k in ('lufs_integrado', 'fracao_clipping', 'contraste_energia_db', 'flatness_janelas_baixas')},
                     'amostras': diagnostic['analise_amostras'],
                     'confianca': confidence}
-        assessment = quality_gate.normalize(text, key, progress, metadata)
+        def review_progress(data):
+            tracker.emit('review', 'Verificando se o texto faz sentido e ajustando a pontuação.', fraction=data.get('fraction'))
+        assessment = quality_gate.normalize(text, key, review_progress, metadata)
         adaptive_audio.write_json(job / 'avaliacao_qualidade.json', assessment)
         if assessment['status'] != 'REPROVADA':
             (job / 'texto_normalizado.txt').write_text(assessment['texto_normalizado'], encoding='utf-8')
-        event(progress, 'save', 'Salvando os arquivos da demanda.')
+        tracker.emit('document', 'Preparando o documento final.')
         save_document(job / 'transcricao_e_avaliacao.docx', video, text, confidence, diagnostic, assessment)
     else:
-        event(progress, 'save', 'Salvando os arquivos da demanda.')
+        tracker.skip('review', 'Revisão com IA desativada; etapa pulada.')
+        tracker.emit('document', 'Preparando o documento final.')
+    tracker.finish('Arquivos da demanda salvos.')
     return job
 

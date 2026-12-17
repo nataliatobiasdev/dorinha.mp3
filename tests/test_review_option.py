@@ -43,8 +43,10 @@ class ReviewTest(unittest.TestCase):
                     audio.setsampwidth(2)
                     audio.setframerate(16000)
                     audio.writeframes(b'\0\0' * 16000)
-            def process(original, output, diagnostic, ffmpeg, progress):
+            def process(original, output, diagnostic, ffmpeg, progress, plan=None):
                 import shutil
+                progress({'stage': 'cleanup', 'action': 'Limpeza pulada.', 'status': 'pulado'})
+                progress({'stage': 'volume', 'action': 'Ajuste pulado.', 'status': 'pulado'})
                 shutil.copyfile(original, output)
             diagnostic = {'falhas': [], 'tratamentos': [], 'lufs_integrado': -18, 'fracao_clipping': 0, 'contraste_energia_db': None, 'flatness_janelas_baixas': None}
             assessment = {'status': 'APROVADA', 'texto_normalizado': 'Olá, mundo.', 'alerta_documento': None}
@@ -52,6 +54,7 @@ class ReviewTest(unittest.TestCase):
                  patch.object(pipeline.adaptive_audio, 'extract', side_effect=extract), \
                  patch.object(pipeline.adaptive_audio, 'analyze', return_value=diagnostic), \
                  patch.object(pipeline.adaptive_audio, 'analyze_samples', return_value={'amostras': [], 'comparacao': {}}), \
+                 patch.object(pipeline.adaptive_audio, 'treatment_plan', return_value={'cleanup': False, 'volume': False}), \
                  patch.object(pipeline.adaptive_audio, 'process', side_effect=process), \
                  patch.object(pipeline, 'WhisperModel', WhisperStub), \
                  patch.object(pipeline, 'Document', DocumentStub), \
@@ -59,8 +62,12 @@ class ReviewTest(unittest.TestCase):
                 events = []
                 job = app.run_job(str(source), tmp, '', 'small', events.append, review=review)
                 self.assertEqual(normalize.call_count, int(review))
-                self.assertEqual([event['stage'] for event in events], ['prepare', 'prepare', 'prepare', 'model', 'transcribe', 'transcribe', 'save'])
-                self.assertEqual(events[-2]['fraction'], 1)
+                stages = [event['stage'] for event in events]
+                self.assertIn('extract', stages)
+                self.assertIn('analyze', stages)
+                self.assertIn('transcribe', stages)
+                self.assertEqual(events[-1]['percent'], 100)
+                self.assertEqual(events[-1]['step_statuses']['review'], 'concluido' if review else 'pulado')
                 self.assertTrue((job / 'audio_melhorado.wav').exists())
                 self.assertEqual((job / 'transcricao_original.txt').read_text(encoding='utf-8').strip(), 'Olá mundo.')
                 self.assertEqual((job / 'texto_normalizado.txt').exists(), review)

@@ -110,8 +110,7 @@ def analyze_samples(wav_path, ffmpeg, destination, seconds=10):
             'limite': 'Amostras podem não representar trechos intermediários; não são prova da qualidade de toda a gravação.'}
 
 
-def process(source, output, diagnostic, ffmpeg, progress):
-    """Redução de ruído por blocos e normalização apenas se indicadas."""
+def treatment_plan(diagnostic):
     sample_report = diagnostic.get('analise_amostras')
     noise = any(x.startswith('Possível ruído') for x in diagnostic['falhas'])
     clipped = any(x.startswith('Possível clipping') for x in diagnostic['falhas'])
@@ -127,14 +126,22 @@ def process(source, output, diagnostic, ffmpeg, progress):
             diagnostic['limitacoes'].append('Arquivo curto: amostras sobrepostas; correções globais automáticas foram omitidas.')
         elif 'divergem' in sample_report['comparacao'].values() or 'indeterminada' in sample_report['comparacao'].values():
             diagnostic['limitacoes'].append('As amostras divergem ou são inconclusivas; confira trechos manualmente.')
+    return {'cleanup': noise, 'volume': low and not clipped, 'clipped': clipped, 'low': low}
+
+
+def process(source, output, diagnostic, ffmpeg, progress, plan=None):
+    """Redução de ruído por blocos e normalização apenas se indicadas."""
+    plan = plan if plan is not None else treatment_plan(diagnostic)
+    noise, low, clipped = plan['cleanup'], plan['volume'], plan['clipped']
     intermediate = Path(output).with_name('audio_reducao_temporaria.wav')
     current = Path(source)
     try:
         if noise:
+            progress({'stage': 'cleanup', 'action': 'Reduzindo ruído de fundo.', 'fraction': 0})
             import noisereduce as nr
-            progress('Reduzindo ruído de fundo por blocos.')
             with wave.open(str(source), 'rb') as reader, wave.open(str(intermediate), 'wb') as writer:
                 writer.setparams(reader.getparams())
+                total = reader.getnframes()
                 while True:
                     data = reader.readframes(16000 * 20)
                     if not data:
@@ -142,24 +149,30 @@ def process(source, output, diagnostic, ffmpeg, progress):
                     samples = np.frombuffer(data, dtype='<i2').astype(np.float32) / 32768.0
                     if not np.any(samples):
                         writer.writeframes(data)
+                        progress({'stage': 'cleanup', 'action': 'Reduzindo ruído de fundo.', 'fraction': reader.tell() / total if total else None})
                         continue
                     cleaned = nr.reduce_noise(y=samples, sr=16000, stationary=False, prop_decrease=0.65)
                     if not np.all(np.isfinite(cleaned)):
                         writer.writeframes(data)
                         diagnostic['limitacoes'].append('Um bloco foi mantido original porque a redução de ruído não gerou amostras válidas.')
+                        progress({'stage': 'cleanup', 'action': 'Reduzindo ruído de fundo.', 'fraction': reader.tell() / total if total else None})
                         continue
                     writer.writeframes((np.clip(cleaned, -1, 0.999969) * 32768).astype('<i2').tobytes())
+                    progress({'stage': 'cleanup', 'action': 'Reduzindo ruído de fundo.', 'fraction': reader.tell() / total if total else None})
             current = intermediate
             diagnostic['tratamentos'].append('Redução de ruído local noisereduce, intensidade moderada, em blocos de 20 s.')
-        if low and not clipped:
-            progress('Ajustando volume para -16 LUFS.')
+        else:
+            progress({'stage': 'cleanup', 'action': 'Limpeza não necessária ou sem dados suficientes; etapa pulada.', 'status': 'pulado'})
+        if low:
+            progress({'stage': 'volume', 'action': 'Ajustando volume baixo.', 'fraction': None})
             _run([ffmpeg, '-nostdin', '-y', '-i', str(current), '-af',
                   'acompressor=threshold=0.125:ratio=2:attack=20:release=250,loudnorm=I=-16:TP=-1.5:LRA=11',
                   '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', str(output)])
             diagnostic['tratamentos'].append('Compressão leve e loudnorm com alvo -16 LUFS.')
         else:
+            progress({'stage': 'volume', 'action': 'Ajuste de volume não necessário ou não recomendado; etapa pulada.', 'status': 'pulado'})
             shutil.copyfile(current, output)
-            if clipped and low:
+            if clipped and plan['low']:
                 diagnostic['tratamentos'].append('Normalização de ganho omitida devido ao possível clipping.')
         if not diagnostic['tratamentos']:
             diagnostic['tratamentos'].append('Nenhum filtro: mantido áudio extraído sem alterações adicionais.')

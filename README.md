@@ -16,7 +16,7 @@ O diagnóstico mede LUFS integrado, proporção de amostras próximas ao limite 
 
 O faster-whisper roda na CPU. Seus indicadores `avg_logprob` e `no_speech_prob` são salvos por segmento, mas não representam probabilidades calibradas de correção. A revisão opcional envia apenas texto e metadados técnicos, sem as faixas de áudio, ao DeepSeek e exige resposta JSON validada. A avaliação é uma sugestão sobre coesão, não um diagnóstico acústico ou uma garantia factual. Repetições evidentes e `avg_logprob` médio abaixo de -1,2 recebem aviso local. Se qualquer trecho for reprovado pela IA, o documento final apresenta apenas a transcrição bruta e um alerta. Compare sempre com o áudio: o texto pode conter erros, omissões ou dados sensíveis.
 
-A barra na parte inferior indica a etapa atual, ação e falhas. Durante a transcrição, mostra a proporção do áudio já percorrida e, após dados suficientes, uma estimativa de tempo para essa etapa. Preparação, download do modelo e revisão não têm duração conhecida antecipadamente; nesses momentos a barra indica atividade ou trechos concluídos, sem prometer tempo total.
+A barra na parte inferior apresenta sete etapas, progresso total ponderado e tempo decorrido. As etapas de limpeza, ajuste de volume e revisão aparecem como puladas quando não se aplicam; seus pesos são ajustados após o diagnóstico, sem fazer a barra recuar. O tempo restante é uma estimativa, não prazo garantido: aparece quando houver avanço e medições suficientes para projetar o trabalho restante. A primeira carga do modelo e a duração inicial da revisão online são imprevisíveis; nesses períodos a interface informa que ainda está calculando.
 
 ## Compilação no Windows
 

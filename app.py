@@ -128,12 +128,17 @@ class App(tk.Tk):
         player.columnconfigure(0, weight=1)
         self.status = tk.Label(player, text='Pronto para transcrever.', bg='#ffffff', fg='#2d2544', font=('Fredoka', 11, 'bold'), anchor='w')
         self.status.grid(row=0, column=0, sticky='ew')
-        self.stage_label = tk.Label(player, text='Preparar  ·  Transcrever  ·  Revisão opcional  ·  Salvar', bg='#ffffff', fg='#706580', font=('Nunito', 9), anchor='e')
+        self.stage_label = tk.Label(player, text='7 etapas · revisão opcional', bg='#ffffff', fg='#706580', font=('Nunito', 9), anchor='e')
         self.stage_label.grid(row=0, column=1, sticky='e')
         self.bar = ttk.Progressbar(player, style='Miau.Horizontal.TProgressbar', maximum=100, mode='determinate')
         self.bar.grid(row=1, column=0, columnspan=2, sticky='ew', pady=(8, 5))
         self.progress_detail = tk.Label(player, text='Escolha um arquivo para começar.', bg='#ffffff', fg='#706580', font=('Nunito', 9), anchor='w')
-        self.progress_detail.grid(row=2, column=0, columnspan=2, sticky='ew')
+        self.progress_detail.grid(row=2, column=0, sticky='ew')
+        self.progress_clock = tk.Label(player, text='', bg='#ffffff', fg='#706580', font=('Nunito', 9), anchor='e')
+        self.progress_clock.grid(row=2, column=1, sticky='e')
+        self.latest_progress = None
+        self.job_started_at = None
+        self.event_received_at = None
         self.current_job = None
         self.tree_paths = {}
         try:
@@ -171,39 +176,40 @@ class App(tk.Tk):
         self.button.config(text='Transcrever e revisar' if enabled else 'Transcrever')
 
     def update_progress(self, event):
-        stage = event['stage']
-        self.current_stage = stage
-        labels = {'prepare': 'Preparar áudio', 'model': 'Carregar modelo', 'transcribe': 'Transcrever',
-                  'review': 'Revisar com DeepSeek', 'save': 'Salvar arquivos'}
-        name = labels.get(stage, stage)
-        self.status.config(text=f'{name} · {event["action"]}', fg='#2d2544')
-        stages = ['prepare', 'transcribe', 'review', 'save']
-        active = 'transcribe' if stage == 'model' else stage
-        active_index = stages.index(active)
-        titles = ['Preparar', 'Transcrever', 'Revisar', 'Salvar']
-        parts = []
-        for index, title in enumerate(titles):
-            if index == 2 and not self.active_review:
-                parts.append('Revisão pulada')
-            elif index < active_index:
-                parts.append(title + ' ✓')
-            elif index == active_index:
-                parts.append(title + ' agora')
-            else:
-                parts.append(title)
-        self.stage_label.config(text='  ·  '.join(parts))
-        fraction = event.get('fraction')
-        if fraction is None:
-            if str(self.bar.cget('mode')) != 'indeterminate':
-                self.bar.stop()
-                self.bar.config(mode='indeterminate')
-                self.bar.start(14)
-            detail = event['detail']
-        else:
-            self.bar.stop()
-            self.bar.config(mode='determinate', value=max(0, min(100, fraction * 100)))
-            detail = f'{fraction * 100:.0f}% desta etapa · {event["detail"]}'
-        self.progress_detail.config(text=detail)
+        self.current_stage = event['stage']
+        self.latest_progress = event
+        self.event_received_at = time.monotonic()
+        failed = event['status'] == 'falhou'
+        self.status.config(text=event['detail_message'], fg='#c9306b' if failed else '#2d2544')
+        self.stage_label.config(text=f"Etapa {event['step_index']} de {event['total_steps']} · {event['stage_label']}" + (' · Falhou' if failed else ''))
+        self.bar.config(mode='determinate', value=event['percent'])
+        self.progress_detail.config(text=f"{event['percent']:.0f}% do processo" + (' · etapa pulada' if event['status'] == 'pulado' else ''))
+        self.refresh_clock()
+
+    @staticmethod
+    def friendly_duration(seconds):
+        seconds = max(0, int(seconds))
+        hours, remainder = divmod(seconds, 3600)
+        minutes, seconds = divmod(remainder, 60)
+        if hours:
+            return f'{hours} h {minutes} min'
+        if minutes:
+            return f'{minutes} min {seconds:02d} s'
+        return f'{seconds} s'
+
+    def refresh_clock(self):
+        if self.job_started_at is None or self.latest_progress is None:
+            return
+        elapsed = time.monotonic() - self.job_started_at
+        info = f'Decorrido: {self.friendly_duration(elapsed)}'
+        estimate = self.latest_progress.get('eta_seconds')
+        age = time.monotonic() - self.event_received_at
+        if self.busy and estimate is not None and age < 30:
+            remaining = max(0, estimate - age)
+            info += ' · ' + ('Quase pronto…' if remaining < 10 else f'Estimativa: ~{self.friendly_duration(remaining)} restantes')
+        elif self.busy:
+            info += ' · Calculando tempo restante…'
+        self.progress_clock.config(text=info)
 
     def choose_video(self):
         name = filedialog.askopenfilename(title='Selecione o vídeo ou áudio')
@@ -289,8 +295,11 @@ class App(tk.Tk):
         self.button.config(state='disabled')
         self.busy = True
         self.active_review = review
-        self.update_progress({'stage': 'prepare', 'action': 'Iniciando a demanda.', 'fraction': None,
-                              'detail': 'Tempo restante ainda indisponível.'})
+        self.job_started_at = time.monotonic()
+        self.latest_progress = None
+        self.bar.config(value=0)
+        self.status.config(text='Preparando a demanda.', fg='#2d2544')
+        self.stage_label.config(text='Etapa 1 de 7 · Extração do áudio')
         def work():
             try:
                 result = run_job(video, folder, key, model,
@@ -319,29 +328,53 @@ class App(tk.Tk):
                     if kind == 'done':
                         self.show_job(value)
                         self.bar.config(value=100)
-                        self.stage_label.config(text='Preparar ✓  ·  Transcrever ✓  ·  ' + ('Revisar ✓' if self.active_review else 'Revisão pulada') + '  ·  Salvar ✓')
+                        skipped = [name for name, label in (('cleanup', 'limpeza'), ('volume', 'volume'), ('review', 'revisão')) if self.latest_progress and self.latest_progress['step_statuses'].get(name) == 'pulado']
+                        self.stage_label.config(text='Etapa 7 de 7 · Finalizado' + (' · puladas: ' + ', '.join(skipped) if skipped else ''))
                         assessment_file = Path(value) / 'avaliacao_qualidade.json'
                         assessment = json.loads(assessment_file.read_text(encoding='utf-8')) if assessment_file.is_file() else None
                         if assessment and assessment['status'] == 'REPROVADA':
-                            self.status.config(text='Transcrição potencialmente comprometida. Confira o áudio.', fg='#c9306b')
+                            self.status.config(text='Concluído com aviso: confira os trechos no áudio.', fg='#c9306b')
                         elif assessment and assessment['status'] == 'APROVADA_COM_RESSALVAS':
                             self.status.config(text='Transcrição concluída com ressalvas. Confira o documento.', fg='#c9306b')
                         else:
                             self.status.config(text='Transcrição concluída.', fg='#2d2544')
                         self.progress_detail.config(text='Arquivos salvos em: ' + value)
+                        self.refresh_clock()
                         messagebox.showinfo('Concluído', 'Arquivos salvos em:\n' + value)
                     else:
-                        names = {'prepare': 'Preparação do áudio', 'model': 'Carregamento do modelo', 'transcribe': 'Transcrição', 'review': 'Revisão com DeepSeek', 'save': 'Salvamento'}
-                        failed = names.get(self.current_stage, 'Processo')
-                        self.status.config(text=f'{failed} falhou.', fg='#c9306b')
+                        failed = self.latest_progress['stage_label'] if self.latest_progress else 'Processo'
+                        step = self.latest_progress['step_index'] if self.latest_progress else 1
+                        self.status.config(text=f'Não foi possível concluir: {failed}.', fg='#c9306b')
                         self.progress_detail.config(text='Confira a pasta da demanda para recuperar os arquivos já salvos.')
-                        self.stage_label.config(text=f'Falhou: {failed}')
+                        self.stage_label.config(text=f'Etapa {step} de 7 · {failed} · Falhou')
+                        self.refresh_clock()
                         messagebox.showerror('Erro', value)
         except queue.Empty:
             pass
+        if self.busy:
+            self.refresh_clock()
         self.after(200, self.poll)
 
 
 if __name__ == '__main__':
-    App().mainloop()
+    if len(sys.argv) == 3 and sys.argv[1] == '--ui-test':
+        import traceback
+        try:
+            window = App()
+            window.busy = True
+            window.job_started_at = time.monotonic()
+            window.update_progress({'stage': 'transcribe', 'step_index': 5, 'total_steps': 7,
+                'stage_label': 'Transcrição', 'detail_message': 'Transformando a fala em texto.',
+                'percent': 63, 'eta_seconds': 85, 'elapsed_seconds': 72, 'status': 'em_andamento', 'step_statuses': {}})
+            window.update()
+            assert 'Etapa 5 de 7' in window.stage_label.cget('text')
+            assert float(window.bar.cget('value')) == 63
+            assert 'Estimativa:' in window.progress_clock.cget('text')
+            window.destroy()
+            Path(sys.argv[2]).write_text('OK', encoding='utf-8')
+        except Exception:
+            Path(sys.argv[2]).write_text(traceback.format_exc(), encoding='utf-8')
+            sys.exit(1)
+    else:
+        App().mainloop()
 
