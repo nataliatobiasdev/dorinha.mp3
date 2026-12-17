@@ -72,11 +72,11 @@ def normalize(text, key, progress):
     return '\n\n'.join(output)
 
 
-def run_job(video, folder, key, model, progress, job_created=None):
+def run_job(video, folder, key, model, progress, job_created=None, review=True):
     destination = Path(folder)
     # Cada execução recebe sua própria pasta para não sobrescrever resultados anteriores.
     job = Path(tempfile.mkdtemp(prefix=Path(video).stem + '_', dir=destination))
-    (job / 'demanda.json').write_text(json.dumps({'video_original': str(Path(video).resolve())},
+    (job / 'demanda.json').write_text(json.dumps({'video_original': str(Path(video).resolve()), 'revisao_ia': review},
                                                    ensure_ascii=False, indent=2), encoding='utf-8')
     if job_created:
         job_created(job)
@@ -108,8 +108,10 @@ def run_job(video, folder, key, model, progress, job_created=None):
     text = raw_path.read_text(encoding='utf-8').strip()
     if not text:
         raise ValueError('Nenhuma fala foi reconhecida. Confira o áudio e tente outro modelo.')
-    revised = normalize(text, key, progress)
-    (job / 'texto_normalizado.txt').write_text(revised, encoding='utf-8')
+    revised = None
+    if review:
+        revised = normalize(text, key, progress)
+        (job / 'texto_normalizado.txt').write_text(revised, encoding='utf-8')
     progress('Criando documento...')
     doc = Document()
     doc.add_heading('Transcrição da palestra', 0)
@@ -117,12 +119,13 @@ def run_job(video, folder, key, model, progress, job_created=None):
     doc.add_heading('Transcrição original', level=1)
     for paragraph in text.splitlines():
         doc.add_paragraph(paragraph)
-    doc.add_page_break()
-    doc.add_heading('Texto normalizado', level=1)
-    for paragraph in revised.split('\n'):
-        if paragraph.strip():
-            doc.add_paragraph(paragraph)
-    doc.save(job / 'transcricao_e_texto_normalizado.docx')
+    if revised is not None:
+        doc.add_page_break()
+        doc.add_heading('Texto normalizado', level=1)
+        for paragraph in revised.split('\n'):
+            if paragraph.strip():
+                doc.add_paragraph(paragraph)
+    doc.save(job / ('transcricao_e_texto_normalizado.docx' if review else 'transcricao.docx'))
     return job
 
 
@@ -136,36 +139,45 @@ class App(tk.Tk):
         self.video = tk.StringVar()
         self.folder = tk.StringVar(value=str(Path.home() / 'Documents'))
         self.key = tk.StringVar()
+        self.review = tk.BooleanVar(value=True)
         self.model = tk.StringVar(value='medium')
         box = ttk.Frame(self, padding=20)
         box.pack(fill='both', expand=True)
         box.columnconfigure(0, weight=1)
-        box.rowconfigure(10, weight=1)
+        box.rowconfigure(11, weight=1)
         ttk.Label(box, text='Vídeo ou áudio (baixe o arquivo do Google Drive primeiro)').grid(row=0, column=0, sticky='w')
         ttk.Entry(box, textvariable=self.video).grid(row=1, column=0, sticky='ew', pady=(3, 12))
         ttk.Button(box, text='Escolher...', command=self.choose_video).grid(row=1, column=1, padx=(8, 0), pady=(3, 12))
         ttk.Label(box, text='Pasta para salvar os resultados').grid(row=2, column=0, sticky='w')
         ttk.Entry(box, textvariable=self.folder).grid(row=3, column=0, sticky='ew', pady=(3, 12))
         ttk.Button(box, text='Escolher...', command=self.choose_folder).grid(row=3, column=1, padx=(8, 0), pady=(3, 12))
-        ttk.Label(box, text='Chave da API DeepSeek (não é salva)').grid(row=4, column=0, sticky='w')
-        ttk.Entry(box, textvariable=self.key, show='•').grid(row=5, column=0, sticky='ew', pady=(3, 12))
-        ttk.Label(box, text='Modelo local:').grid(row=6, column=0, sticky='w')
-        ttk.Combobox(box, textvariable=self.model, values=('small', 'medium', 'large-v3'), state='readonly', width=12).grid(row=6, column=0)
+        ttk.Checkbutton(box, text='Revisar transcrição com IA (DeepSeek)', variable=self.review,
+                        command=self.update_review_controls).grid(row=4, column=0, sticky='w', pady=(0, 6))
+        ttk.Label(box, text='Chave da API DeepSeek (não é salva)').grid(row=5, column=0, sticky='w')
+        self.key_entry = ttk.Entry(box, textvariable=self.key, show='•')
+        self.key_entry.grid(row=6, column=0, sticky='ew', pady=(3, 12))
+        ttk.Label(box, text='Modelo local:').grid(row=7, column=0, sticky='w')
+        ttk.Combobox(box, textvariable=self.model, values=('small', 'medium', 'large-v3'), state='readonly', width=12).grid(row=7, column=0)
         self.button = ttk.Button(box, text='Transcrever e revisar', command=self.start)
-        self.button.grid(row=7, column=0, sticky='w', pady=15)
+        self.button.grid(row=8, column=0, sticky='w', pady=15)
         self.status = ttk.Label(box, text='Pronto.', wraplength=630)
-        self.status.grid(row=8, column=0, columnspan=2, sticky='w')
-        ttk.Label(box, text='Arquivos da demanda selecionada').grid(row=9, column=0, sticky='w', pady=(15, 4))
+        self.status.grid(row=9, column=0, columnspan=2, sticky='w')
+        ttk.Label(box, text='Arquivos da demanda selecionada').grid(row=10, column=0, sticky='w', pady=(15, 4))
         self.tree = ttk.Treeview(box, show='tree', selectmode='browse', height=6)
-        self.tree.grid(row=10, column=0, columnspan=2, sticky='nsew')
+        self.tree.grid(row=11, column=0, columnspan=2, sticky='nsew')
         self.tree.bind('<Double-1>', self.open_selected)
         actions = ttk.Frame(box)
-        actions.grid(row=11, column=0, columnspan=2, sticky='w', pady=(8, 0))
+        actions.grid(row=12, column=0, columnspan=2, sticky='w', pady=(8, 0))
         ttk.Button(actions, text='Abrir demanda existente...', command=self.choose_job).pack(side='left')
         ttk.Button(actions, text='Abrir arquivo selecionado', command=self.open_selected).pack(side='left', padx=8)
         self.current_job = None
         self.tree_paths = {}
         self.after(200, self.poll)
+
+    def update_review_controls(self):
+        enabled = self.review.get()
+        self.key_entry.config(state='normal' if enabled else 'disabled')
+        self.button.config(text='Transcrever e revisar' if enabled else 'Transcrever')
 
     def choose_video(self):
         name = filedialog.askopenfilename(title='Selecione o vídeo ou áudio')
@@ -181,7 +193,7 @@ class App(tk.Tk):
         name = filedialog.askdirectory(title='Selecione a pasta da demanda')
         if name:
             path = Path(name)
-            known = ('audio_melhorado.wav', 'transcricao_original.txt', 'texto_normalizado.txt', 'transcricao_e_texto_normalizado.docx')
+            known = ('audio_melhorado.wav', 'transcricao_original.txt', 'texto_normalizado.txt', 'transcricao_e_texto_normalizado.docx', 'transcricao.docx')
             if not any((path / item).is_file() for item in known):
                 messagebox.showerror('Pasta inválida', 'Selecione uma pasta de demanda criada pelo Dorinha.')
                 return
@@ -192,17 +204,22 @@ class App(tk.Tk):
         self.tree.delete(*self.tree.get_children())
         self.tree_paths = {}
         title = self.current_job.name
+        review = True
         try:
             metadata = json.loads((self.current_job / 'demanda.json').read_text(encoding='utf-8'))
             title = f"Vídeo: {Path(metadata['video_original']).name} — {title}"
+            review = metadata.get('revisao_ia', True)
         except (OSError, ValueError, KeyError, TypeError):
             pass
         root = self.tree.insert('', 'end', text=title, open=True)
         self.tree_paths[root] = self.current_job
-        for name, label in (('audio_melhorado.wav', 'Áudio melhorado'),
-                            ('transcricao_original.txt', 'Transcrição original'),
-                            ('texto_normalizado.txt', 'Texto normalizado'),
-                            ('transcricao_e_texto_normalizado.docx', 'Documento reunido')):
+        files = [('audio_melhorado.wav', 'Áudio melhorado'), ('transcricao_original.txt', 'Transcrição original')]
+        if review:
+            files.extend([('texto_normalizado.txt', 'Texto normalizado'),
+                          ('transcricao_e_texto_normalizado.docx', 'Documento reunido')])
+        else:
+            files.append(('transcricao.docx', 'Documento da transcrição'))
+        for name, label in files:
             target = self.current_job / name
             suffix = '' if target.is_file() else ' — ainda não gerado'
             item = self.tree.insert(root, 'end', text=f'{label}: {name}{suffix}')
@@ -222,17 +239,21 @@ class App(tk.Tk):
 
     def start(self):
         video, folder, key, model = self.video.get().strip(), self.folder.get().strip(), self.key.get().strip(), self.model.get()
-        if not Path(video).is_file() or not Path(folder).is_dir() or not key:
-            messagebox.showerror('Dados incompletos', 'Selecione um arquivo e uma pasta válidos e informe a chave da API.')
+        review = self.review.get()
+        if not Path(video).is_file() or not Path(folder).is_dir():
+            messagebox.showerror('Dados incompletos', 'Selecione um arquivo e uma pasta válidos.')
             return
-        if not messagebox.askyesno('Envio à API', 'O áudio será processado localmente. A transcrição em texto será enviada ao DeepSeek para revisão. Continuar?'):
+        if review and not key:
+            messagebox.showerror('Chave necessária', 'Informe a chave da API DeepSeek ou desative a revisão por IA.')
+            return
+        if review and not messagebox.askyesno('Envio à API', 'O áudio será processado localmente. A transcrição em texto será enviada ao DeepSeek para revisão. Continuar?'):
             return
         self.button.config(state='disabled')
         def work():
             try:
                 result = run_job(video, folder, key, model,
                                  lambda s: self.events.put(('status', s)),
-                                 lambda path: self.events.put(('job', str(path))))
+                                 lambda path: self.events.put(('job', str(path))), review=review)
                 self.events.put(('done', str(result)))
             except Exception as exc:
                 self.events.put(('error', str(exc)))
