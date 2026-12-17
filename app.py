@@ -5,7 +5,9 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import tkinter as tk
+import wave
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
@@ -59,7 +61,7 @@ def normalize(text, key, progress):
     pieces = list(chunks(text))
     output = []
     for index, piece in enumerate(pieces, 1):
-        progress(f'Revisando trecho {index} de {len(pieces)} no DeepSeek...')
+        progress({'stage': 'review', 'action': f'Revisando trecho {index} de {len(pieces)} com DeepSeek.', 'fraction': (index - 1) / len(pieces), 'detail': f'{index - 1} de {len(pieces)} trechos concluídos · tempo restante indisponível'})
         response = requests.post('https://api.deepseek.com/chat/completions',
             headers={'Authorization': f'Bearer {key}'},
             json={'model': 'deepseek-chat', 'temperature': 0.2, 'max_tokens': 8192,
@@ -70,6 +72,7 @@ def normalize(text, key, progress):
         if choice.get('finish_reason') != 'stop' or not choice['message'].get('content', '').strip():
             raise ValueError('A revisão retornou incompleta ou vazia. A transcrição original foi preservada.')
         output.append(choice['message']['content'].strip())
+        progress({'stage': 'review', 'action': 'Revisão em andamento.', 'fraction': index / len(pieces), 'detail': f'{index} de {len(pieces)} trechos concluídos · tempo restante indisponível'})
     return '\n\n'.join(output)
 
 
@@ -82,7 +85,7 @@ def run_job(video, folder, key, model, progress, job_created=None, review=True):
     if job_created:
         job_created(job)
     raw_path = job / 'transcricao_original.txt'
-    progress('Preparando áudio localmente...')
+    progress({'stage': 'prepare', 'action': 'Extraindo e melhorando o áudio.', 'fraction': None, 'detail': 'Tempo restante ainda indisponível.'})
     # O áudio faz parte da demanda e permanece disponível para auditoria.
     with tempfile.TemporaryDirectory(prefix='dorinha_audio_', dir=job) as temp:
         wav = str(Path(temp) / 'audio.wav')
@@ -95,9 +98,12 @@ def run_job(video, folder, key, model, progress, job_created=None, review=True):
             raise RuntimeError('Não foi possível extrair o áudio. Verifique se o arquivo contém áudio válido.')
         audio_path = job / 'audio_melhorado.wav'
         os.replace(wav, audio_path)
-        progress('Carregando modelo local (na primeira vez ele será baixado)...')
+        progress({'stage': 'model', 'action': 'Carregando o modelo local. No primeiro uso, ele será baixado.', 'fraction': None, 'detail': 'Tempo restante ainda indisponível.'})
         whisper = WhisperModel(model, device='cpu', compute_type='int8')
-        progress('Transcrevendo localmente. Isso pode demorar...')
+        with wave.open(str(audio_path), 'rb') as source_audio:
+            duration = source_audio.getnframes() / source_audio.getframerate()
+        transcribe_start = time.monotonic()
+        progress({'stage': 'transcribe', 'action': 'Transcrevendo no computador.', 'fraction': 0, 'detail': 'Estimando o tempo da transcrição…'})
         segments, _ = whisper.transcribe(str(audio_path), language='pt', beam_size=5, vad_filter=True,
                                         condition_on_previous_text=False)
         # Grava incrementalmente: se a transcrição falhar, os trechos já processados permanecem.
@@ -105,7 +111,15 @@ def run_job(video, folder, key, model, progress, job_created=None, review=True):
             for segment in segments:
                 out.write(segment.text.strip() + '\n')
                 out.flush()
-                progress(f'Transcrevendo: {int(segment.end // 60)} min {int(segment.end % 60):02d} s')
+                fraction = min(max(segment.end / duration, 0), 1) if duration else None
+                detail = f'{format_time(segment.end)} de {format_time(duration)} de áudio'
+                elapsed = time.monotonic() - transcribe_start
+                if fraction and fraction >= 0.05 and elapsed >= 10:
+                    remaining = elapsed * (1 - fraction) / fraction
+                    detail += f' · cerca de {format_remaining(remaining)} para terminar esta etapa'
+                else:
+                    detail += ' · calculando tempo restante'
+                progress({'stage': 'transcribe', 'action': 'Transcrevendo no computador.', 'fraction': fraction, 'detail': detail})
     text = raw_path.read_text(encoding='utf-8').strip()
     if not text:
         raise ValueError('Nenhuma fala foi reconhecida. Confira o áudio e tente outro modelo.')
@@ -113,7 +127,7 @@ def run_job(video, folder, key, model, progress, job_created=None, review=True):
     if review:
         revised = normalize(text, key, progress)
         (job / 'texto_normalizado.txt').write_text(revised, encoding='utf-8')
-    progress('Criando documento...')
+    progress({'stage': 'save', 'action': 'Salvando os arquivos da demanda.', 'fraction': None, 'detail': 'Preparando o documento.'})
     doc = Document()
     doc.add_heading('Transcrição da palestra', 0)
     doc.add_paragraph('Arquivo: ' + Path(video).name)
@@ -130,57 +144,114 @@ def run_job(video, folder, key, model, progress, job_created=None, review=True):
     return job
 
 
+def format_time(seconds):
+    seconds = max(0, int(seconds))
+    h, remainder = divmod(seconds, 3600)
+    m, s = divmod(remainder, 60)
+    return f'{h}:{m:02d}:{s:02d}' if h else f'{m}:{s:02d}'
+
+
+def format_remaining(seconds):
+    return f'{max(1, round(seconds / 60))} min' if seconds >= 60 else 'menos de 1 min'
+
+
 class App(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title('Dorinha — transcrição de palestras')
-        self.geometry('780x650')
-        self.minsize(650, 550)
+        self.title('Dorinha')
+        self.geometry('1080x760')
+        self.minsize(850, 680)
+        self.configure(bg='#f6effb')
         self.events = queue.Queue()
         self.video = tk.StringVar()
         self.folder = tk.StringVar(value=str(Path.home() / 'Documents'))
         self.key = tk.StringVar()
-        self.review = tk.BooleanVar(value=True)
+        self.review = tk.BooleanVar(value=False)
         self.model = tk.StringVar(value='medium')
-        box = ttk.Frame(self, padding=20)
-        box.pack(fill='both', expand=True)
+        self.busy = False
+        self.current_stage = None
+        style = ttk.Style(self)
+        style.theme_use('clam')
+        style.configure('TFrame', background='#fbf8fd')
+        style.configure('TLabel', background='#fbf8fd', foreground='#2d2544', font=('Nunito', 10))
+        style.configure('Title.TLabel', font=('Fredoka', 20, 'bold'))
+        style.configure('Heading.TLabel', font=('Fredoka', 15, 'bold'))
+        style.configure('Hint.TLabel', foreground='#706580', font=('Nunito', 9))
+        style.configure('TButton', background='#f2eafd', foreground='#2d2544', borderwidth=0, padding=(12, 8), font=('Fredoka', 10, 'bold'))
+        style.map('TButton', background=[('active', '#e9ddfa'), ('disabled', '#eeeaf2')])
+        style.configure('Primary.TButton', background='#6b46d9', foreground='#ffffff', padding=(20, 10))
+        style.map('Primary.TButton', background=[('active', '#2a6fc4'), ('disabled', '#c8bed9')], foreground=[('disabled', '#6e6680')])
+        style.configure('TCheckbutton', background='#f1e8fc', foreground='#2d2544', font=('Nunito', 10, 'bold'))
+        style.map('TCheckbutton', background=[('active', '#f1e8fc')])
+        style.configure('Treeview', background='#ffffff', fieldbackground='#ffffff', foreground='#2d2544', rowheight=30, font=('Nunito', 10), borderwidth=0)
+        style.map('Treeview', background=[('selected', '#e8ddfa')], foreground=[('selected', '#2d2544')])
+        style.configure('Miau.Horizontal.TProgressbar', troughcolor='#e8e0f7', background='#6b46d9', borderwidth=0, thickness=10)
+        shell = tk.Frame(self, bg='#f6effb', padx=18, pady=12)
+        shell.pack(fill='both', expand=True)
+        tk.Label(shell, text='◕  Dorinha', bg='#f6effb', fg='#2d2544', font=('Fredoka', 14, 'bold')).pack(anchor='w', pady=(0, 10))
+        content = tk.Frame(shell, bg='#f6effb')
+        content.pack(fill='both', expand=True)
+        content.columnconfigure(0, weight=3, uniform='columns')
+        content.columnconfigure(1, weight=2, uniform='columns')
+        content.rowconfigure(0, weight=1)
+        box = ttk.Frame(content, padding=20)
+        box.grid(row=0, column=0, sticky='nsew', padx=(0, 8))
         box.columnconfigure(0, weight=1)
-        box.rowconfigure(11, weight=1)
-        ttk.Label(box, text='Vídeo ou áudio (baixe o arquivo do Google Drive primeiro)').grid(row=0, column=0, sticky='w')
-        ttk.Entry(box, textvariable=self.video).grid(row=1, column=0, sticky='ew', pady=(3, 12))
-        ttk.Button(box, text='Escolher...', command=self.choose_video).grid(row=1, column=1, padx=(8, 0), pady=(3, 12))
-        ttk.Label(box, text='Pasta para salvar os resultados').grid(row=2, column=0, sticky='w')
-        ttk.Entry(box, textvariable=self.folder).grid(row=3, column=0, sticky='ew', pady=(3, 12))
-        ttk.Button(box, text='Escolher...', command=self.choose_folder).grid(row=3, column=1, padx=(8, 0), pady=(3, 12))
-        ttk.Checkbutton(box, text='Revisar transcrição com IA (DeepSeek)', variable=self.review,
-                        command=self.update_review_controls).grid(row=4, column=0, sticky='w', pady=(0, 6))
-        ttk.Label(box, text='Chave da API DeepSeek (salva no Windows)').grid(row=5, column=0, sticky='w')
-        self.key_entry = ttk.Entry(box, textvariable=self.key, show='•')
-        self.key_entry.grid(row=6, column=0, sticky='ew', pady=(3, 12))
-        key_actions = ttk.Frame(box)
-        key_actions.grid(row=6, column=1, padx=(8, 0), pady=(3, 12))
-        ttk.Button(key_actions, text='Salvar', command=self.save_key).pack(side='left')
-        ttk.Button(key_actions, text='Remover', command=self.delete_key).pack(side='left', padx=(4, 0))
-        ttk.Label(box, text='Modelo local:').grid(row=7, column=0, sticky='w')
-        ttk.Combobox(box, textvariable=self.model, values=('small', 'medium', 'large-v3'), state='readonly', width=12).grid(row=7, column=0)
-        self.button = ttk.Button(box, text='Transcrever e revisar', command=self.start)
-        self.button.grid(row=8, column=0, sticky='w', pady=15)
-        self.status = ttk.Label(box, text='Pronto.', wraplength=630)
-        self.status.grid(row=9, column=0, columnspan=2, sticky='w')
-        ttk.Label(box, text='Arquivos da demanda selecionada').grid(row=10, column=0, sticky='w', pady=(15, 4))
-        self.tree = ttk.Treeview(box, show='tree', selectmode='browse', height=6)
-        self.tree.grid(row=11, column=0, columnspan=2, sticky='nsew')
+        ttk.Label(box, text='Nova transcrição', style='Title.TLabel').grid(row=0, column=0, columnspan=2, sticky='w', pady=(0, 15))
+        ttk.Label(box, text='Arquivo').grid(row=1, column=0, sticky='w')
+        ttk.Entry(box, textvariable=self.video).grid(row=2, column=0, sticky='ew', pady=5, ipady=5)
+        ttk.Button(box, text='Procurar', command=self.choose_video).grid(row=2, column=1, padx=(6, 0))
+        ttk.Label(box, text='Vídeo ou áudio no PC. Do Drive, baixe antes.', style='Hint.TLabel').grid(row=3, column=0, columnspan=2, sticky='w', pady=(0, 10))
+        ttk.Label(box, text='Salvar em').grid(row=4, column=0, sticky='w')
+        ttk.Entry(box, textvariable=self.folder).grid(row=5, column=0, sticky='ew', pady=5, ipady=5)
+        ttk.Button(box, text='Procurar', command=self.choose_folder).grid(row=5, column=1, padx=(6, 0))
+        ttk.Label(box, text='Modelo').grid(row=6, column=0, sticky='w', pady=(8, 0))
+        ttk.Combobox(box, textvariable=self.model, values=('tiny', 'base', 'small', 'medium', 'large-v3'), state='readonly', width=14).grid(row=7, column=0, sticky='w', pady=5)
+        ttk.Label(box, text='Modelos maiores podem ser mais precisos e mais lentos.', style='Hint.TLabel').grid(row=8, column=0, columnspan=2, sticky='w')
+        review_box = ttk.Frame(box, padding=12, style='Review.TFrame')
+        style.configure('Review.TFrame', background='#f1e8fc')
+        style.configure('Review.TLabel', background='#f1e8fc', foreground='#2d2544', font=('Nunito', 9))
+        review_box.grid(row=9, column=0, columnspan=2, sticky='ew', pady=(14, 8))
+        review_box.columnconfigure(0, weight=1)
+        ttk.Checkbutton(review_box, text='Revisar com DeepSeek', variable=self.review, command=self.update_review_controls).grid(row=0, column=0, columnspan=3, sticky='w')
+        ttk.Label(review_box, text='Opcional. Envia somente o texto para revisão.', style='Review.TLabel').grid(row=1, column=0, columnspan=3, sticky='w', pady=(2, 8))
+        ttk.Label(review_box, text='Chave da API · salva no Windows', style='Review.TLabel').grid(row=2, column=0, columnspan=3, sticky='w')
+        self.key_entry = ttk.Entry(review_box, textvariable=self.key, show='•')
+        self.key_entry.grid(row=3, column=0, sticky='ew', pady=(4, 0), ipady=4)
+        ttk.Button(review_box, text='Salvar', command=self.save_key).grid(row=3, column=1, padx=4)
+        ttk.Button(review_box, text='Remover', command=self.delete_key).grid(row=3, column=2)
+        self.button = ttk.Button(box, text='Transcrever', command=self.start, style='Primary.TButton')
+        self.button.grid(row=10, column=0, columnspan=2, sticky='e', pady=(15, 0))
+        files_box = ttk.Frame(content, padding=20)
+        files_box.grid(row=0, column=1, sticky='nsew', padx=(8, 0))
+        files_box.columnconfigure(0, weight=1)
+        files_box.rowconfigure(2, weight=1)
+        ttk.Label(files_box, text='Arquivos', style='Heading.TLabel').grid(row=0, column=0, sticky='w')
+        ttk.Button(files_box, text='Abrir demanda', command=self.choose_job).grid(row=0, column=1, sticky='e')
+        self.files_hint = ttk.Label(files_box, text='Nenhuma demanda aberta. Transcreva ou abra uma demanda.', style='Hint.TLabel', wraplength=300)
+        self.files_hint.grid(row=1, column=0, columnspan=2, sticky='w', pady=(4, 10))
+        self.tree = ttk.Treeview(files_box, show='tree', selectmode='browse', height=6)
+        self.tree.grid(row=2, column=0, columnspan=2, sticky='nsew')
         self.tree.bind('<Double-1>', self.open_selected)
-        actions = ttk.Frame(box)
-        actions.grid(row=12, column=0, columnspan=2, sticky='w', pady=(8, 0))
-        ttk.Button(actions, text='Abrir demanda existente...', command=self.choose_job).pack(side='left')
-        ttk.Button(actions, text='Abrir arquivo selecionado', command=self.open_selected).pack(side='left', padx=8)
+        ttk.Button(files_box, text='Abrir', command=self.open_selected).grid(row=3, column=1, sticky='e', pady=(10, 0))
+        player = tk.Frame(shell, bg='#ffffff', padx=18, pady=10, highlightbackground='#e4d9f6', highlightthickness=1)
+        player.pack(fill='x', pady=(12, 0))
+        player.columnconfigure(0, weight=1)
+        self.status = tk.Label(player, text='Pronto para transcrever.', bg='#ffffff', fg='#2d2544', font=('Fredoka', 11, 'bold'), anchor='w')
+        self.status.grid(row=0, column=0, sticky='ew')
+        self.stage_label = tk.Label(player, text='Preparar  ·  Transcrever  ·  Revisão opcional  ·  Salvar', bg='#ffffff', fg='#706580', font=('Nunito', 9), anchor='e')
+        self.stage_label.grid(row=0, column=1, sticky='e')
+        self.bar = ttk.Progressbar(player, style='Miau.Horizontal.TProgressbar', maximum=100, mode='determinate')
+        self.bar.grid(row=1, column=0, columnspan=2, sticky='ew', pady=(8, 5))
+        self.progress_detail = tk.Label(player, text='Escolha um arquivo para começar.', bg='#ffffff', fg='#706580', font=('Nunito', 9), anchor='w')
+        self.progress_detail.grid(row=2, column=0, columnspan=2, sticky='ew')
         self.current_job = None
         self.tree_paths = {}
         try:
             self.key.set(credentials.load_key())
         except (OSError, ValueError) as exc:
             messagebox.showerror('Credenciais do Windows', f'Não foi possível carregar a chave salva: {exc}')
+        self.update_review_controls()
         self.after(200, self.poll)
 
     def save_key(self):
@@ -209,6 +280,41 @@ class App(tk.Tk):
         enabled = self.review.get()
         self.key_entry.config(state='normal' if enabled else 'disabled')
         self.button.config(text='Transcrever e revisar' if enabled else 'Transcrever')
+
+    def update_progress(self, event):
+        stage = event['stage']
+        self.current_stage = stage
+        labels = {'prepare': 'Preparar áudio', 'model': 'Carregar modelo', 'transcribe': 'Transcrever',
+                  'review': 'Revisar com DeepSeek', 'save': 'Salvar arquivos'}
+        name = labels.get(stage, stage)
+        self.status.config(text=f'{name} · {event["action"]}', fg='#2d2544')
+        stages = ['prepare', 'transcribe', 'review', 'save']
+        active = 'transcribe' if stage == 'model' else stage
+        active_index = stages.index(active)
+        titles = ['Preparar', 'Transcrever', 'Revisar', 'Salvar']
+        parts = []
+        for index, title in enumerate(titles):
+            if index == 2 and not self.active_review:
+                parts.append('Revisão pulada')
+            elif index < active_index:
+                parts.append(title + ' ✓')
+            elif index == active_index:
+                parts.append(title + ' agora')
+            else:
+                parts.append(title)
+        self.stage_label.config(text='  ·  '.join(parts))
+        fraction = event.get('fraction')
+        if fraction is None:
+            if str(self.bar.cget('mode')) != 'indeterminate':
+                self.bar.stop()
+                self.bar.config(mode='indeterminate')
+                self.bar.start(14)
+            detail = event['detail']
+        else:
+            self.bar.stop()
+            self.bar.config(mode='determinate', value=max(0, min(100, fraction * 100)))
+            detail = f'{fraction * 100:.0f}% desta etapa · {event["detail"]}'
+        self.progress_detail.config(text=detail)
 
     def choose_video(self):
         name = filedialog.askopenfilename(title='Selecione o vídeo ou áudio')
@@ -243,6 +349,7 @@ class App(tk.Tk):
         except (OSError, ValueError, KeyError, TypeError):
             pass
         root = self.tree.insert('', 'end', text=title, open=True)
+        self.files_hint.config(text=title)
         self.tree_paths[root] = self.current_job
         files = [('audio_melhorado.wav', 'Áudio melhorado'), ('transcricao_original.txt', 'Transcrição original')]
         if review:
@@ -286,6 +393,10 @@ class App(tk.Tk):
                 messagebox.showerror('Credenciais do Windows', f'Não foi possível salvar a chave: {exc}')
                 return
         self.button.config(state='disabled')
+        self.busy = True
+        self.active_review = review
+        self.update_progress({'stage': 'prepare', 'action': 'Iniciando a demanda.', 'fraction': None,
+                              'detail': 'Tempo restante ainda indisponível.'})
         def work():
             try:
                 result = run_job(video, folder, key, model,
@@ -301,19 +412,29 @@ class App(tk.Tk):
             while True:
                 kind, value = self.events.get_nowait()
                 if kind == 'status':
-                    self.status.config(text=value)
+                    self.update_progress(value)
                 elif kind == 'job':
                     self.show_job(value)
                 else:
+                    self.busy = False
                     self.button.config(state='normal')
+                    self.bar.stop()
+                    self.bar.config(mode='determinate')
                     if self.current_job:
                         self.show_job(self.current_job)
                     if kind == 'done':
                         self.show_job(value)
-                        self.status.config(text='Concluído: ' + value)
+                        self.bar.config(value=100)
+                        self.stage_label.config(text='Preparar ✓  ·  Transcrever ✓  ·  ' + ('Revisar ✓' if self.active_review else 'Revisão pulada') + '  ·  Salvar ✓')
+                        self.status.config(text='Transcrição concluída.', fg='#2d2544')
+                        self.progress_detail.config(text='Arquivos salvos em: ' + value)
                         messagebox.showinfo('Concluído', 'Arquivos salvos em:\n' + value)
                     else:
-                        self.status.config(text='Ocorreu um erro. Verifique a pasta de saída para recuperar a transcrição parcial.')
+                        names = {'prepare': 'Preparação do áudio', 'model': 'Carregamento do modelo', 'transcribe': 'Transcrição', 'review': 'Revisão com DeepSeek', 'save': 'Salvamento'}
+                        failed = names.get(self.current_stage, 'Processo')
+                        self.status.config(text=f'{failed} falhou.', fg='#c9306b')
+                        self.progress_detail.config(text='Confira a pasta da demanda para recuperar os arquivos já salvos.')
+                        self.stage_label.config(text=f'Falhou: {failed}')
                         messagebox.showerror('Erro', value)
         except queue.Empty:
             pass
