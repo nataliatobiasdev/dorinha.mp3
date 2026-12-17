@@ -245,6 +245,7 @@ def ui_test(out: str):
         assert win.progress.kicker.text().startswith('ETAPA 5 DE 7'), win.progress.kicker.text()
         assert win.progress.bar.value() == 630
         assert 'restantes' in win.progress.clock.text(), win.progress.clock.text()
+        win.confirm_close = lambda: True   # sem caixa de confirmação no teste automático
         win.close()
         Path(out).write_text('OK', encoding='utf-8')
     except Exception:
