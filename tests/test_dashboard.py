@@ -17,7 +17,7 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 from dorinha_ui import apply_theme, demand, metrics  # noqa: E402
 from dorinha_ui.widgets.dashboard import Dashboard  # noqa: E402
 from dorinha_ui.widgets.demand_view import DemandView  # noqa: E402
-from dorinha_ui.widgets.playground import Playground  # noqa: E402
+from dorinha_ui.widgets.playground import Playground, PlayfulDorinha  # noqa: E402
 
 APP = QApplication.instance() or QApplication([])
 apply_theme(APP)
@@ -134,22 +134,30 @@ class DashboardTest(unittest.TestCase):
 
 
 class PlaygroundTest(unittest.TestCase):
-    def test_animation_runs_and_stops(self):
+    def test_animation_runs_and_stops_without_text(self):
+        from PySide6.QtWidgets import QLabel
         pg = Playground()
         pg.show()
         pg.start()
-        self.assertTrue(pg._words.isActive())
-        for _ in range(200):
-            pg.floaters.step(0.033)
-        kinds = {it['kind'] for it in pg.floaters._items}
-        self.assertIn('heart', kinds)        # as notas viram corações no caminho
-        first = pg.message.text()
-        pg.next_message()
-        self.assertNotEqual(pg.message.text(), first)
+        if pg.dorinha.animated:
+            self.assertTrue(pg.dorinha.running())
+        self.assertEqual(pg.findChildren(QLabel), [])       # sem frases embaixo da cena
         pg.stop()
-        self.assertFalse(pg._words.isActive())
-        self.assertFalse(pg._frame.isActive())
+        self.assertFalse(pg.dorinha.running())
         pg.close()
+
+    def test_pose_moves_and_loops(self):
+        d = PlayfulDorinha(220)
+        a, b = d.pose(0.0), d.pose(0.75)
+        self.assertNotEqual(a['ball'], b['ball'])           # o novelo se mexe
+        self.assertNotEqual(a['spin'], b['spin'])
+        period = 2 * math.pi / 2.1
+        self.assertAlmostEqual(d.pose(0.3)['spin'], d.pose(0.3 + period)['spin'], places=6)
+        for t in (0, 0.5, 1, 1.5, 2, 2.5):                   # o novelo fica dentro da cena
+            ball = d.pose(t)['ball']
+            self.assertTrue(20 < ball.x() < 200 and 20 < ball.y() < 130)
+        pm = d.grab()
+        self.assertFalse(pm.isNull())
 
 
 if __name__ == '__main__':
