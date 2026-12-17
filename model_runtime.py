@@ -104,6 +104,8 @@ def _from_hf_cache(repo, target):
 
 def _download(repo, target):
     import huggingface_hub
+    from huggingface_hub.utils import disable_progress_bars
+    disable_progress_bars()   # sem console no app empacotado: a barra de texto não tem onde ser escrita
     target.mkdir(parents=True, exist_ok=True)
     huggingface_hub.snapshot_download(repo, local_dir=str(target),
                                       allow_patterns=['config.json', 'preprocessor_config.json', 'model.bin',
