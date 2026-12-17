@@ -31,6 +31,22 @@ PROVIDERS = {
 }
 NEEDS_KEY = {'gemini', 'deepseek'}
 VALID_STATUS = {'APROVADA', 'APROVADA_COM_RESSALVAS', 'REPROVADA'}
+# Esquema que o Gemini é obrigado a seguir: evita respostas fora do formato.
+GEMINI_SCHEMA = {
+    'type': 'OBJECT',
+    'properties': {
+        'status': {'type': 'STRING', 'enum': sorted(VALID_STATUS)},
+        'score_coesao': {'type': 'NUMBER'},
+        'diagnostico_ia': {'type': 'STRING'},
+        'alerta_documento': {'type': 'STRING', 'nullable': True},
+        'trechos_atencao': {'type': 'ARRAY', 'items': {'type': 'OBJECT', 'properties': {
+            'trecho': {'type': 'STRING'}, 'motivo': {'type': 'STRING'}}, 'required': ['trecho', 'motivo']}},
+        'texto_normalizado': {'type': 'STRING'},
+    },
+    'required': ['status', 'score_coesao', 'diagnostico_ia', 'alerta_documento', 'trechos_atencao', 'texto_normalizado'],
+    'propertyOrdering': ['status', 'score_coesao', 'diagnostico_ia', 'alerta_documento', 'trechos_atencao', 'texto_normalizado'],
+}
+INVALID_RETRIES = 2   # novas tentativas para um trecho que volta fora do formato
 
 
 def _split_long(text, limit):
@@ -148,7 +164,8 @@ def _ask(session, provider, key, model, user, retry_wait):
             retry_wait, headers={'x-goog-api-key': key},
             json={'systemInstruction': {'parts': [{'text': SYSTEM_PROMPT}]},
                   'contents': [{'role': 'user', 'parts': [{'text': user}]}],
-                  'generationConfig': {'temperature': 0.1, 'responseMimeType': 'application/json', 'maxOutputTokens': 32768}},
+                  'generationConfig': {'temperature': 0.1, 'responseMimeType': 'application/json',
+                                       'responseSchema': GEMINI_SCHEMA, 'maxOutputTokens': 32768}},
             timeout=(10, 240))
         data = response.json()
         candidate = (data.get('candidates') or [{}])[0]
@@ -162,6 +179,47 @@ def _ask(session, provider, key, model, user, retry_wait):
         timeout=(10, 120))
     choice = response.json()['choices'][0]
     return choice['message']['content'], choice.get('finish_reason') == 'stop'
+
+
+def _json_object(content):
+    """Lê o JSON tolerando cercas de código e texto antes ou depois do objeto."""
+    content = (content or '').strip()
+    content = re.sub(r'^```(?:json)?\s*|\s*```$', '', content)
+    try:
+        return json.loads(content)
+    except ValueError:
+        start, end = content.find('{'), content.rfind('}')
+        if start < 0 or end <= start:
+            raise
+        return json.loads(content[start:end + 1])
+
+
+def parse_result(content):
+    """Valida a resposta de um trecho. Aceita pequenas variações (nota como texto, alerta vazio)."""
+    result = _json_object(content)
+    if isinstance(result, list) and len(result) == 1:
+        result = result[0]
+    if not isinstance(result, dict):
+        raise ValueError('a resposta não é um objeto')
+    status = str(result.get('status', '')).strip().upper().replace(' ', '_')
+    score = result.get('score_coesao')
+    if isinstance(score, str):
+        score = float(score.replace(',', '.'))
+    text = result.get('texto_normalizado')
+    alert = result.get('alerta_documento')
+    alert = alert.strip() if isinstance(alert, str) and alert.strip() and alert.strip().lower() != 'null' else None
+    diagnostic = result.get('diagnostico_ia')
+    if (status not in VALID_STATUS or isinstance(score, bool) or not isinstance(score, (int, float))
+            or not math.isfinite(score) or not isinstance(text, str) or not text.strip()):
+        raise ValueError('campos obrigatórios ausentes ou inválidos')
+    attention = result.get('trechos_atencao') or []
+    if not isinstance(attention, list):
+        attention = []
+    return {**result, 'status': status, 'score_coesao': min(10.0, max(0.0, float(score))),
+            'diagnostico_ia': diagnostic.strip() if isinstance(diagnostic, str) and diagnostic.strip() else 'Sem diagnóstico.',
+            'alerta_documento': alert, 'texto_normalizado': text,
+            'trechos_atencao': [{'trecho': str(a.get('trecho', '')).strip(), 'motivo': str(a.get('motivo', '')).strip()}
+                                for a in attention if isinstance(a, dict) and str(a.get('trecho', '')).strip()]}
 
 
 def normalize(text, key, progress, metadata, provider='gemini', model=None):
@@ -180,26 +238,22 @@ def normalize(text, key, progress, metadata, provider='gemini', model=None):
             payload = {'metadados_tecnicos': metadata, 'transcricao': piece}
             if results:
                 payload['contexto_anterior'] = results[-1]['texto_normalizado'][-400:]
-            content, complete = _ask(session, provider, key, model,
-                                     json.dumps(payload, ensure_ascii=False, separators=(',', ':')), retry_wait)
-            if not complete:
-                raise ValueError('A avaliação retornou incompleta. A transcrição original foi preservada.')
-            try:
-                result = json.loads(content)
-                status, score = result['status'], result['score_coesao']
-                if (status not in VALID_STATUS or isinstance(score, bool) or not isinstance(score, (int, float))
-                    or not math.isfinite(score) or not 0 <= score <= 10
-                    or not isinstance(result['diagnostico_ia'], str) or not result['diagnostico_ia'].strip()
-                    or not isinstance(result['texto_normalizado'], str) or not result['texto_normalizado'].strip()
-                    or not (result['alerta_documento'] is None or isinstance(result['alerta_documento'], str))):
-                    raise ValueError('campos inválidos')
-                attention = result.get('trechos_atencao') or []
-                if not isinstance(attention, list):
-                    raise ValueError('campos inválidos')
-                result['trechos_atencao'] = [{'trecho': str(a.get('trecho', '')).strip(), 'motivo': str(a.get('motivo', '')).strip()}
-                                             for a in attention if isinstance(a, dict) and str(a.get('trecho', '')).strip()]
-            except (KeyError, TypeError, ValueError) as exc:
-                raise ValueError('A avaliação da IA retornou JSON inválido. A transcrição original foi preservada.') from exc
+            request = json.dumps(payload, ensure_ascii=False, separators=(',', ':'))
+            for attempt in range(INVALID_RETRIES + 1):
+                content, complete = _ask(session, provider, key, model, request, retry_wait)
+                try:
+                    if not complete:
+                        raise ValueError('resposta incompleta')
+                    result = parse_result(content)
+                    break
+                except (KeyError, TypeError, ValueError) as exc:
+                    if attempt == INVALID_RETRIES:
+                        # O trecho final da resposta vai para o erro.txt da demanda.
+                        raise ValueError('A avaliação da IA retornou JSON inválido mesmo depois de novas tentativas. '
+                                         'A transcrição original foi preservada.') from ValueError(
+                                             f'{exc}; resposta recebida (final): {(content or "")[-600:]!r}')
+                    progress({'stage': 'review', 'action': f'Resposta de {label} fora do formato. Pedindo o trecho {index} de novo.',
+                              'fraction': (index - 1) / len(pieces), 'detail': done})
             results.append(result)
             progress({'stage': 'review', 'action': 'Avaliação em andamento.', 'fraction': index / len(pieces), 'detail': f'{index} de {len(pieces)} trechos concluídos · tempo restante indisponível'})
     rank = {'APROVADA': 0, 'APROVADA_COM_RESSALVAS': 1, 'REPROVADA': 2}

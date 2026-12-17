@@ -102,6 +102,13 @@ def run_job(video, folder, key, model, progress, job_created=None, review=True, 
         return _run_job(video, folder, key, model, tracker, job_created, review, provider, provider_model, audio_mode)
     except Exception:
         tracker.fail()
+        job = getattr(tracker, 'job_folder', None)
+        if job is not None:
+            import traceback
+            try:  # registra o erro na pasta da demanda para facilitar o diagnóstico
+                (Path(job) / 'erro.txt').write_text(traceback.format_exc(), encoding='utf-8')
+            except OSError:
+                pass
         raise
 
 
@@ -110,6 +117,7 @@ def _run_job(video, folder, key, model, tracker, job_created, review, provider='
     tracker.emit('extract', 'Preparando o áudio do arquivo.')
     job = Path(tempfile.mkdtemp(prefix=Path(video).stem + '_', dir=Path(folder)))
     tracker.attach_timing(job / 'tempos_processamento.json')
+    tracker.job_folder = job
     adaptive_audio.write_json(job / 'demanda.json', {'video_original': str(Path(video).resolve()), 'revisao_ia': review,
                                                        'provedor_revisao': provider if review else None,
                                                        'modelo_whisper': model, 'tratamento_audio': audio_mode})
