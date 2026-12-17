@@ -1,0 +1,194 @@
+/*
+  Dorinha — Qt Style Sheet (template)
+  $${token} placeholders are filled from dorinha_ui/tokens.py by theme.build_stylesheet().
+  Do NOT put raw hex values here: add a token instead.
+  Widgets select styles through objectName (#name) or dynamic properties ([variant="..."]).
+  QSS has no transitions, transforms, backdrop-blur or text gradients: those are painted in Python widgets.
+*/
+
+* {
+    font-family: "${font_body}";
+    font-size: 15px;
+    color: ${ink};
+    outline: none;
+}
+
+QMainWindow, QDialog { background: transparent; }
+QToolTip {
+    background: ${white}; color: ${ink}; border: 1px solid ${field_border};
+    border-radius: 8px; padding: 6px 10px; font-size: 13px;
+}
+
+/* ── Text roles (set with widget.setProperty("role", "...")) ───────────── */
+QLabel[role="h1"]      { font-family: "${font_display}"; font-size: 28px; font-weight: 700; }
+QLabel[role="h2"]      { font-family: "${font_display}"; font-size: 22px; font-weight: 600; }
+QLabel[role="label"]   { font-size: 14px; font-weight: 800; }
+QLabel[role="hint"]    { font-size: 13px; color: ${muted}; }
+QLabel[role="caption"] { font-size: 12px; font-weight: 800; color: ${muted}; }
+QLabel[role="emptyTitle"] { font-family: "${font_display}"; font-size: 17px; font-weight: 600; }
+
+/* ── Inputs ────────────────────────────────────────────────────────────── */
+QLineEdit {
+    min-height: 44px; max-height: 44px;
+    padding: 0 14px;
+    border: 1.5px solid ${field_border};
+    border-radius: ${r_field}px;
+    background: rgba(255, 255, 255, 204);
+    selection-background-color: ${lavender};
+    selection-color: ${ink};
+}
+QLineEdit:hover  { border-color: ${lavender}; }
+QLineEdit:focus  { border: 2px solid ${sky}; background: ${white}; }
+QLineEdit:read-only { font-weight: 700; }
+QLineEdit:disabled  { color: ${muted_2}; background: ${disabled_bg}; }
+
+/* ── Secondary buttons ────────────────────────────────────────────────── */
+QPushButton[variant="glass"] {
+    min-height: 48px; max-height: 48px;
+    padding: 0 18px;
+    border: 1px solid rgba(255, 255, 255, 242);
+    border-radius: ${r_field}px;
+    background: rgba(255, 255, 255, 170);
+    font-family: "${font_display}"; font-size: 15px; font-weight: 500;
+}
+QPushButton[variant="glass"]:hover   { background: rgba(255, 255, 255, 242); border-color: ${lavender}; }
+QPushButton[variant="glass"]:pressed { background: ${neutral_bg}; }
+QPushButton[variant="glass"]:focus   { border: 2px solid ${sky}; }
+QPushButton[variant="glass"]:disabled { color: ${muted_2}; background: ${disabled_bg}; }
+
+QPushButton[variant="pill"] {      /* small pill action, e.g. "Abrir demanda" */
+    min-height: 40px; max-height: 40px;
+    padding: 0 16px;
+    border: 1px solid rgba(255, 255, 255, 242);
+    border-radius: 20px;
+    background: rgba(255, 255, 255, 170);
+    color: ${amethyst};
+    font-family: "${font_display}"; font-size: 14px; font-weight: 600;
+}
+QPushButton[variant="pill"]:hover { background: rgba(255, 255, 255, 242); }
+QPushButton[variant="pill"]:focus { border: 2px solid ${sky}; }
+
+QPushButton[variant="danger"] {
+    min-height: 46px; max-height: 46px;
+    padding: 0 22px;
+    border: 1px solid ${danger_border};
+    border-radius: 23px;
+    background: ${danger_bg};
+    color: ${danger_fg};
+    font-family: "${font_display}"; font-size: 16px; font-weight: 600;
+}
+QPushButton[variant="danger"]:hover { border-color: ${danger}; }
+
+/* ── Segmented control (dorinha_ui.widgets.SegmentedControl) ─────────── */
+#SegmentedControl {
+    background: rgba(255, 255, 255, 153);
+    border: 1px solid rgba(255, 255, 255, 242);
+    border-radius: 24px;
+}
+#SegmentedControl QPushButton {
+    min-height: 40px; max-height: 40px;
+    border: none; border-radius: 20px;
+    background: transparent;
+    color: ${ink_2};
+    font-family: "${font_display}"; font-size: 14px; font-weight: 600;
+    padding: 0 10px;
+}
+#SegmentedControl QPushButton:hover:!checked { background: rgba(255, 255, 255, 200); }
+#SegmentedControl QPushButton:checked {
+    color: ${white};
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
+        stop:0 ${grad_0}, stop:0.5 ${grad_1}, stop:1 ${grad_2});
+}
+#SegmentedControl QPushButton:focus { border: 2px solid ${sky}; }
+
+/* ── AI review box ────────────────────────────────────────────────────── */
+#ReviewBox {
+    border: 1px solid rgba(255, 255, 255, 242);
+    border-radius: ${r_inner}px;
+    background: rgba(255, 255, 255, 140);
+}
+#ReviewBox[active="true"] {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
+        stop:0 rgba(255, 227, 236, 204), stop:1 rgba(227, 217, 255, 204));
+}
+
+/* ── Sidebar navigation ───────────────────────────────────────────────── */
+QPushButton[variant="nav"], QPushButton[variant="recent"] {
+    border: none; border-radius: ${r_row}px;
+    background: transparent;
+    text-align: left;
+    color: ${ink_2};
+}
+QPushButton[variant="nav"] {
+    min-height: 46px; max-height: 46px; padding: 0 14px;
+    font-family: "${font_display}"; font-size: 16px; font-weight: 600;
+}
+QPushButton[variant="recent"] {
+    min-height: 50px; max-height: 50px; padding: 0 12px;
+    font-size: 13px; font-weight: 700;
+}
+QPushButton[variant="nav"]:hover, QPushButton[variant="recent"]:hover { background: rgba(255, 255, 255, 170); }
+QPushButton[variant="nav"]:checked, QPushButton[variant="recent"]:checked {
+    background: ${white}; color: ${ink};
+    border: 1px solid rgba(185, 166, 255, 110);
+}
+QPushButton[variant="nav"]:focus, QPushButton[variant="recent"]:focus { border: 2px solid ${sky}; }
+
+/* ── File tiles (demand page) ─────────────────────────────────────────── */
+QPushButton[variant="tile"], QPushButton[variant="row"] {
+    border: 1px solid rgba(255, 255, 255, 242);
+    border-radius: ${r_inner}px;
+    background: rgba(255, 255, 255, 170);
+    text-align: left;
+}
+QPushButton[variant="tile"] { min-height: 72px; }
+QPushButton[variant="row"]  { min-height: 58px; border-radius: ${r_row}px; }
+QPushButton[variant="tile"]:hover, QPushButton[variant="row"]:hover {
+    background: ${white}; border-color: ${lavender};
+}
+QPushButton[variant="tile"]:pressed, QPushButton[variant="row"]:pressed { background: ${neutral_bg}; }
+QPushButton[variant="tile"]:focus, QPushButton[variant="row"]:focus { border: 2px solid ${sky}; }
+QPushButton[variant="tile"]:disabled, QPushButton[variant="row"]:disabled {
+    background: rgba(255, 255, 255, 80); border: 1px dashed ${field_border};
+}
+
+QPushButton[variant="link"] {
+    border: none; background: transparent; padding: 6px 2px;
+    color: ${amethyst}; font-family: "${font_display}"; font-size: 15px; font-weight: 600;
+}
+QPushButton[variant="link"]:hover { color: ${ink}; }
+
+/* ── Quality banner ───────────────────────────────────────────────────── */
+QLabel#Banner { border-radius: ${r_row}px; padding: 12px 16px; font-size: 14px; font-weight: 700; }
+QLabel#Banner[tone="info"]   { background: ${info_bg};   color: ${info_fg}; }
+QLabel#Banner[tone="danger"] { background: ${danger_bg}; color: ${danger_fg}; border: 1px solid ${danger_border}; }
+QLabel#Banner[tone="success"] { background: ${success_bg}; color: ${success_fg}; }
+
+/* ── Key row inside the review box ────────────────────────────────────── */
+QPushButton[variant="glass"][size="s"] { min-height: 44px; max-height: 44px; padding: 0 14px; font-size: 14px; }
+
+/* ── Progress ─────────────────────────────────────────────────────────── */
+QProgressBar {
+    min-height: 16px; max-height: 16px;
+    border: none; border-radius: 8px;
+    background: rgba(185, 166, 255, 64);
+    text-align: center; color: transparent;
+}
+QProgressBar::chunk {
+    border-radius: 8px;
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+        stop:0 ${prog_0}, stop:0.5 ${prog_1}, stop:1 ${prog_2});
+}
+
+/* ── Chips (QLabel with property chip="info|success|neutral|danger") ── */
+QLabel[chip] { border-radius: 11px; padding: 3px 12px; font-size: 12px; font-weight: 800; }
+QLabel[chip="info"]    { background: ${info_bg};    color: ${info_fg}; }
+QLabel[chip="success"] { background: ${success_bg}; color: ${success_fg}; }
+QLabel[chip="neutral"] { background: ${neutral_bg}; color: ${muted}; }
+QLabel[chip="danger"]  { background: ${danger_bg};  color: ${danger_fg}; }
+
+/* ── Scrollbars ───────────────────────────────────────────────────────── */
+QScrollBar:vertical { width: 10px; background: transparent; margin: 4px 0; }
+QScrollBar::handle:vertical { background: ${lavender}; border-radius: 5px; min-height: 32px; }
+QScrollBar::add-line, QScrollBar::sub-line { height: 0; }
+QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }

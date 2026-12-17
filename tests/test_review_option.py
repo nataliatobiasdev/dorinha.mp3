@@ -1,4 +1,3 @@
-import importlib.util
 import json
 import sys
 import tempfile
@@ -8,15 +7,8 @@ import wave
 from pathlib import Path
 from unittest.mock import patch
 
-# Isola o fluxo dos componentes pesados e da rede.
-for name in ('imageio_ffmpeg', 'requests', 'docx', 'faster_whisper'):
-    sys.modules.setdefault(name, types.ModuleType(name))
-sys.modules['faster_whisper'].WhisperModel = object
-sys.modules['docx'].Document = object
-spec = importlib.util.spec_from_file_location('dorinha_app', Path(__file__).resolve().parents[1] / 'app.py')
-app = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(app)
-import pipeline
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import pipeline  # noqa: E402
 
 
 class DocumentStub:
@@ -63,7 +55,7 @@ class ReviewTest(unittest.TestCase):
                  patch.object(pipeline.quality_gate, 'local_rejection', return_value='Trecho comprometido' if local_stop else None), \
                  patch.object(pipeline.quality_gate, 'normalize', return_value=assessment) as normalize:
                 events = []
-                job = app.run_job(str(source), tmp, '', 'small', events.append, review=review)
+                job = pipeline.run_job(str(source), tmp, '', 'small', events.append, review=review)
                 self.assertEqual(normalize.call_count, int(review and not local_stop))
                 stages = [event['stage'] for event in events]
                 self.assertIn('extract', stages)
@@ -116,7 +108,7 @@ class ReviewTest(unittest.TestCase):
                  patch.object(pipeline.model_runtime, 'disable_cuda'), \
                  patch.object(pipeline, 'Document', DocumentStub):
                 events = []
-                job = app.run_job(str(source), tmp, '', 'small', events.append, review=False)
+                job = pipeline.run_job(str(source), tmp, '', 'small', events.append, review=False)
             self.assertEqual((job / 'gpu_parcial_transcricao_original.txt').read_text(encoding='utf-8').strip(), 'Parcial.')
             self.assertEqual((job / 'transcricao_original.txt').read_text(encoding='utf-8').strip(), 'Olá mundo.')
             self.assertTrue(json.loads((job / 'tempos_processamento.json').read_text(encoding='utf-8'))['detalhes']['alternativa_gpu'])
