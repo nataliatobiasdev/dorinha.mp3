@@ -26,7 +26,7 @@ class ModelCacheTest(unittest.TestCase):
                 raise RuntimeError("Unable to open file 'model.bin' in model 'x'")
             return object()
         with patch.object(model_runtime, 'cuda_available', return_value=False), \
-             patch.object(model_runtime.time, 'sleep') as sleep:
+             patch.object(model_runtime, 'pause') as sleep:
             model, device, _ = model_runtime.get_model('tiny', factory)
         self.assertIsNotNone(model)
         self.assertEqual((device, len(calls), sleep.call_count), ('cpu', 3, 2))
@@ -35,7 +35,7 @@ class ModelCacheTest(unittest.TestCase):
         def factory(name, **kwargs):
             raise RuntimeError("Unable to open file 'model.bin'")
         with patch.object(model_runtime, 'cuda_available', return_value=False), \
-             patch.object(model_runtime.time, 'sleep'):
+             patch.object(model_runtime, 'pause'):
             with self.assertRaises(RuntimeError):
                 model_runtime.get_model('tiny', factory)
 
@@ -89,7 +89,7 @@ class ModelCacheTest(unittest.TestCase):
                 raise RuntimeError("Unable to open file 'model.bin'")
             return object()
         with patch.object(model_runtime, 'cuda_available', return_value=False), \
-             patch.object(model_runtime.time, 'sleep'):
+             patch.object(model_runtime, 'pause'):
             model, _, _ = model_runtime.get_model('medium', factory, resolve=resolve)
         self.assertIsNotNone(model)
         self.assertEqual(paths, [False, True])

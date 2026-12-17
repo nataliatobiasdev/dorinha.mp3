@@ -2,7 +2,9 @@
 import json
 import math
 import re
-import time
+from collections import Counter
+from job_control import checkpoint, pause
+from text_normalizer import is_hallucination
 
 import requests
 
@@ -23,7 +25,7 @@ SYSTEM_PROMPT = ("Você é um revisor e normalizador de transcrições automáti
     "CONTEXTO_ANTERIOR, quando houver, é o final já revisado do trecho anterior: use-o só para manter a coesão "
     "e não o repita. Sinalize falhas, lacunas e repetições suspeitas, sem afirmar que ouviu o áudio.")
 
-# Provedores da revisão agêntica. chunk: caracteres por requisição (Gemini aceita trechos maiores,
+# Provedores da revisão com IA. chunk: caracteres por requisição (Gemini aceita trechos maiores,
 # o que economiza a cota diária gratuita).
 PROVIDERS = {
     'gemini': {'label': 'Gemini', 'model': 'gemini-3.5-flash-lite', 'chunk': 12000},
@@ -90,9 +92,17 @@ def local_flags(text, segments, speech_seconds=None):
     if re.search(r'\b([\wÀ-ÿ]+)(?:\s+\1){3,}\b', text, flags=re.IGNORECASE):
         warnings.append('Possível repetição em sequência; confira a gravação.')
     no_speech = [s['no_speech_prob'] for s in segments if isinstance(s.get('no_speech_prob'), (int, float)) and math.isfinite(s['no_speech_prob'])]
-    covered = sum(max(0.0, s['fim'] - s['inicio']) for s in segments
-                  if isinstance(s.get('inicio'), (int, float)) and isinstance(s.get('fim'), (int, float)))
-    coverage = covered / speech_seconds if speech_seconds else None
+    # Whisper provides the VAD duration, not its intervals. This is an estimate.
+    covered = 0.0
+    previous = 0.0
+    for start, end in sorted((s['inicio'], s['fim']) for s in segments
+                             if all(isinstance(s.get(k), (int, float)) and math.isfinite(s[k])
+                                    for k in ('inicio', 'fim')) and s.get('texto', 'x').strip()):
+        covered += max(0, end - max(start, previous))
+        previous = max(previous, end)
+    coverage = covered / speech_seconds if speech_seconds and 0 < covered <= speech_seconds else None
+    if any(is_hallucination(s) for s in segments):
+        warnings.append('Uma frase pode ter vindo de um trecho de silêncio. Mantive o texto para conferência.')
     if coverage is not None and coverage < 0.8:
         warnings.append(f'Só {coverage:.0%} da fala detectada virou texto; há trechos sem transcrição. Confira o áudio.')
     return {'avg_logprob_medio': mean, 'no_speech_prob_medio': sum(no_speech) / len(no_speech) if no_speech else None,
@@ -126,7 +136,7 @@ def _status_error(provider, response):
         body = ''
     label = PROVIDERS[provider]['label']
     if code in (401, 403):
-        return ReviewError(f'O {label} recusou a chave da API. Confira a chave na área de revisão agêntica.')
+        return ReviewError(f'O {label} recusou a chave da API. Confira a chave na seção Revisão com IA.')
     if code == 402:
         return ReviewError('O DeepSeek não tem saldo para esta revisão. Adicione créditos em platform.deepseek.com.')
     if code == 404:
@@ -140,7 +150,9 @@ def _status_error(provider, response):
 def _post(session, provider, url, retry_wait, **kwargs):
     """POST com novas tentativas para limite por minuto (429) e instabilidade (5xx)."""
     for attempt in range(5):
+        checkpoint()
         response = session.post(url, **kwargs)
+        checkpoint()
         code = getattr(response, 'status_code', 200)
         error = _status_error(provider, response)
         if error:
@@ -222,6 +234,32 @@ def parse_result(content):
                                 for a in attention if isinstance(a, dict) and str(a.get('trecho', '')).strip()]}
 
 
+def diverges(source, revised):
+    """Conservative fidelity check, independent of the provider's self-assessment."""
+    def tokens(text):
+        return re.findall(r'\w+', text.casefold().replace('não', 'nao'))
+
+    def anchors(text):
+        return re.findall(r'\d+(?:[.,]\d+)*|[+-](?=\d)|\b(?:nao|nunca|jamais|nem|sem)\b',
+                          text.casefold().replace('não', 'nao'))
+
+    if anchors(source) != anchors(revised):
+        return True
+    before, after = tokens(source), tokens(revised)
+    common = sum((Counter(before) & Counter(after)).values())
+    if not common or len(after) < .70 * len(before) or len(after) > max(2, 1.4 * len(before)):
+        return True
+    if len(before) >= 6 and common < .65 * len(before):
+        return True
+    # Check for local omissions even if the block has a similar overall size.
+    available = Counter(after)
+    for i in range(0, len(before), 20):
+        group = before[i:i+20]
+        if len(group) >= 8 and sum((Counter(group) & available).values()) < .4 * len(group):
+            return True
+    return False
+
+
 def normalize(text, key, progress, metadata, provider='gemini', model=None):
     if provider not in PROVIDERS:
         raise ReviewError('Provedor de revisão desconhecido.')
@@ -234,13 +272,15 @@ def normalize(text, key, progress, metadata, provider='gemini', model=None):
             def retry_wait(seconds, attempt):
                 progress({'stage': 'review', 'action': f'{label} pediu uma pausa (limite por minuto). Nova tentativa {attempt} em {int(seconds)} s.',
                           'fraction': (index - 1) / len(pieces), 'detail': done})
-                time.sleep(seconds)
+                pause(seconds)
             payload = {'metadados_tecnicos': metadata, 'transcricao': piece}
             if results:
                 payload['contexto_anterior'] = results[-1]['texto_normalizado'][-400:]
             request = json.dumps(payload, ensure_ascii=False, separators=(',', ':'))
             for attempt in range(INVALID_RETRIES + 1):
+                checkpoint()
                 content, complete = _ask(session, provider, key, model, request, retry_wait)
+                checkpoint()
                 try:
                     if not complete:
                         raise ValueError('resposta incompleta')
@@ -248,12 +288,15 @@ def normalize(text, key, progress, metadata, provider='gemini', model=None):
                     break
                 except (KeyError, TypeError, ValueError) as exc:
                     if attempt == INVALID_RETRIES:
-                        # O trecho final da resposta vai para o erro.txt da demanda.
-                        raise ValueError('A avaliação da IA retornou JSON inválido mesmo depois de novas tentativas. '
-                                         'A transcrição original foi preservada.') from ValueError(
-                                             f'{exc}; resposta recebida (final): {(content or "")[-600:]!r}')
+                        raise ReviewError(f'Resposta inválida no trecho {index} após {attempt + 1} tentativas. '
+                                          'A transcrição original foi preservada.') from None
                     progress({'stage': 'review', 'action': f'Resposta de {label} fora do formato. Pedindo o trecho {index} de novo.',
                               'fraction': (index - 1) / len(pieces), 'detail': done})
+            if diverges(piece, result['texto_normalizado']):
+                warning = f'Revisão incompleta no trecho {index}. Mantive o texto original para conferência.'
+                result = {'status': 'REPROVADA', 'texto_normalizado': piece, 'incompleta': True,
+                          'score_coesao': None, 'diagnostico_ia': warning, 'alerta_documento': warning,
+                          'trechos_atencao': []}
             results.append(result)
             progress({'stage': 'review', 'action': 'Avaliação em andamento.', 'fraction': index / len(pieces), 'detail': f'{index} de {len(pieces)} trechos concluídos'})
     rank = {'APROVADA': 0, 'APROVADA_COM_RESSALVAS': 1, 'REPROVADA': 2}
@@ -262,7 +305,9 @@ def normalize(text, key, progress, metadata, provider='gemini', model=None):
         status = 'APROVADA_COM_RESSALVAS'
     # O texto normalizado vem sempre; os trechos de menor confiança seguem marcados para conferência.
     normalized = '\n\n'.join(r['texto_normalizado'].strip() for r in results)
-    return {'status': status, 'score_coesao': min(r['score_coesao'] for r in results),
+    incomplete = [i for i, r in enumerate(results, 1) if r.get('incompleta')]
+    return {'status': status, 'blocos_incompletos': incomplete,
+            'score_coesao': None if incomplete else min(r['score_coesao'] for r in results),
             'diagnostico_ia': ' '.join(r['diagnostico_ia'].strip() for r in results),
             'alerta_documento': ' '.join(r['alerta_documento'].strip() for r in results if r['alerta_documento']) or None,
             'texto_normalizado': normalized,

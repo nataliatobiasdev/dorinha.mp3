@@ -11,7 +11,7 @@ Cada passo tem um motivo registrado em diagnostico_audio.json.
 import json
 import math
 import re
-import shutil
+from job_control import checkpoint, save_text
 import subprocess
 import wave
 from pathlib import Path
@@ -40,11 +40,24 @@ LIMITS = {
 
 
 def _run(command):
-    result = subprocess.run(command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
-                            creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
-    if result.returncode:
+    checkpoint()
+    with subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                          creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0)) as proc:
+        try:
+            while True:
+                checkpoint()
+                try:
+                    _, stderr = proc.communicate(timeout=0.3)
+                    break
+                except subprocess.TimeoutExpired:
+                    continue
+        except BaseException:
+            proc.kill()
+            proc.communicate()
+            raise
+    if proc.returncode:
         raise RuntimeError('O FFmpeg não conseguiu processar o áudio.')
-    return result.stderr.decode('utf-8', errors='replace')
+    return stderr.decode('utf-8', errors='replace')
 
 
 def _finite(value):
@@ -76,6 +89,7 @@ def _channel_stats(path):
     ll = rr = lr = 0.0
     with wave.open(str(path), 'rb') as audio:
         while True:
+            checkpoint()
             data = audio.readframes(RATE * 10)
             if not data:
                 break
@@ -115,6 +129,7 @@ def extract(ffmpeg, source, target):
             writer.setsampwidth(2)
             writer.setframerate(RATE)
             while True:
+                checkpoint()
                 data = reader.readframes(RATE * 10)
                 if not data:
                     break
@@ -153,6 +168,7 @@ def analyze(wav_path, ffmpeg, integrated_lufs=None, loudness=None):
         if audio.getnchannels() != 1 or audio.getsampwidth() != 2 or audio.getframerate() != RATE:
             raise ValueError('O áudio extraído deve ser PCM mono de 16 kHz.')
         while True:
+            checkpoint()
             data = audio.readframes(RATE * 10)
             if not data:
                 break
@@ -291,6 +307,10 @@ def analyze_samples(wav_path, ffmpeg, destination, seconds=15):
         size = min(total, int(rate * seconds))
         for name, fraction in zip(names, (0, .25, .5, .75, 1)):
             start = int((total - size) * fraction)
+            if results and start == previous:
+                continue
+            previous = start
+            checkpoint()
             source.setpos(start)
             path = destination / (name + '.wav')
             with wave.open(str(path), 'wb') as part:
@@ -439,6 +459,7 @@ def _reduce_noise(source, target, strength, diagnostic, progress):
         writer.setparams(reader.getparams())
         total = reader.getnframes()
         while True:
+            checkpoint()
             data = reader.readframes(RATE * 20)
             if not data:
                 break
@@ -485,7 +506,8 @@ def process(source, output, diagnostic, ffmpeg, progress, plan=None):
             if current == Path(source):
                 output = current          # nada aplicado: o áudio extraído serve como está
             else:
-                shutil.copyfile(current, output)
+                current.replace(output)
+        diagnostic['filtros_aplicados'] = bool(filters or noise or levels)
         diagnostic['tratamentos'].extend(plan.get('passos') if (filters or noise or levels) else [])
         if not diagnostic['tratamentos']:
             diagnostic['tratamentos'].append('Nenhum filtro: mantido áudio extraído sem alterações adicionais.')
@@ -508,4 +530,4 @@ def process(source, output, diagnostic, ffmpeg, progress, plan=None):
 
 
 def write_json(path, data):
-    Path(path).write_text(json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False), encoding='utf-8')
+    save_text(path, json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False))

@@ -163,6 +163,23 @@ class ControllerUpdateTest(unittest.TestCase):
             time.sleep(0.01)
         return False
 
+    def test_rechecking_cannot_lock_update_dialog(self):
+        rel = updater.parse_release(release_json())
+        self.ctrl.on_update_found(rel)
+        with patch.object(updater, 'latest', return_value=rel), patch.object(updater, 'download') as download:
+            self.ctrl.check_updates(manual=False)
+            self.assertFalse(self.win.sidebar.update_btn.isEnabled())
+            self.ctrl.show_update()
+            self.assertIsNone(self.ctrl.update_dialog)
+            self.assertTrue(self.wait(lambda: self.ctrl.update_thread is None))
+            self.assertTrue(self.win.sidebar.update_btn.isEnabled())
+            self.ctrl.show_update()
+            dialog = self.ctrl.update_dialog
+            self.assertTrue(dialog.go.isEnabled())
+            dialog.reject()
+            self.assertIsNone(self.ctrl.update_dialog)
+            download.assert_not_called()
+
     def test_up_to_date(self):
         rel = updater.parse_release(release_json(tag='v' + self.ui_main.VERSION))
         with patch.object(updater, 'latest', return_value=rel):

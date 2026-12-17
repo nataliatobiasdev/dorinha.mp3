@@ -17,6 +17,7 @@ STAGE_LABELS = {
     "analyze": "Análise da qualidade",
     "cleanup": "Limpeza do áudio",
     "volume": "Ajuste de volume",
+    "model": "Preparação do modelo",
     "transcribe": "Transcrição",
     "review": "Revisão com IA",
     "document": "Documento final",
@@ -64,6 +65,9 @@ class Metrics:
     chosen_treatment: str | None = None
     review_status: str | None = None
     local_warning: bool = False
+    warnings: list[str] = field(default_factory=list)
+    filtered: bool = False
+    incomplete_review: bool = False
     review_score: float | None = None
     review_provider: str | None = None
     review_model: str | None = None
@@ -101,14 +105,17 @@ def _number(value):
     return float(value)
 
 
-def _segments(path: Path) -> list[dict]:
+def _segments(path: Path, warnings: list[str]) -> list[dict]:
     items = []
     try:
-        with path.open(encoding="utf-8") as fh:
+        with path.open("rb") as fh:
             for line in fh:
                 try:
                     item = json.loads(line)
                 except ValueError:
+                    warning = "Há segmentos incompletos. Confira a transcrição original."
+                    if warning not in warnings:
+                        warnings.append(warning)
                     continue
                 if isinstance(item, dict) and _number(item.get("inicio")) is not None and _number(item.get("fim")) is not None:
                     items.append(item)
@@ -132,15 +139,17 @@ def confidence_timeline(segments: list[dict], bucket: float = BUCKET_SECONDS):
     for s in segments:
         lp = _number(s.get("avg_logprob"))
         start, end = _number(s.get("inicio")), _number(s.get("fim"))
-        if lp is None:
+        if lp is None or start is None or end is None or start < 0 or end <= start or end - start > 86400:
             continue
-        dur = max(end - start, 0.1)
         value = math.exp(min(lp, 0.0))
-        acc = sums.setdefault(int(start // bucket), [0.0, 0.0])
-        acc[0] += value * dur
-        acc[1] += dur
-        total += value * dur
-        weight += dur
+        # A segment crossing a minute boundary contributes to both minutes.
+        for minute in range(int(start // bucket), math.ceil(end / bucket)):
+            dur = min(end, (minute + 1) * bucket) - max(start, minute * bucket)
+            acc = sums.setdefault(minute, [0.0, 0.0])
+            acc[0] += value * dur
+            acc[1] += dur
+            total += value * dur
+            weight += dur
     timeline = [(k * bucket, v[0] / v[1]) for k, v in sorted(sums.items()) if v[1] > 0]
     return timeline, (total / weight if weight else None)
 
@@ -153,7 +162,7 @@ def load(folder: str | Path) -> Metrics:
     confidence = _json(folder / "confianca_transcricao.json") or {}
     diagnostic = _json(folder / "diagnostico_audio.json") or {}
     review = _json(folder / "avaliacao_qualidade.json") or {}
-    segments = _segments(folder / "segmentos.jsonl")
+    segments = _segments(folder / "segmentos.jsonl", m.warnings)
 
     m.audio_seconds = _wav_seconds(folder / "audio_original.wav")
     if m.audio_seconds is None and segments:
@@ -162,6 +171,8 @@ def load(folder: str | Path) -> Metrics:
     try:
         text = (folder / "transcricao.txt").read_text(encoding="utf-8")
         m.words = len(re.findall(r"\w+(?:[-']\w+)*", text))
+    except UnicodeError:
+        m.warnings.append("O texto está incompleto. Consulte a transcrição original.")
     except OSError:
         pass
     speech = _number(confidence.get("fala_detectada_segundos")) or m.audio_seconds
@@ -172,7 +183,7 @@ def load(folder: str | Path) -> Metrics:
         lines = [l.strip() for l in (folder / "erro.txt").read_text(encoding="utf-8").splitlines() if l.strip()]
         if lines and "JobCancelled" not in lines[-1]:   # demandas antigas gravavam a interrupção como erro
             m.error = lines[-1]
-    except OSError:
+    except (OSError, UnicodeError):
         pass
 
     if isinstance(timing, dict):
@@ -182,8 +193,9 @@ def load(folder: str | Path) -> Metrics:
         m.total_seconds = _number(timing.get("duracao_total_segundos"))
         stages = timing.get("etapas_segundos") or {}
         if isinstance(stages, dict):
+            states = timing.get("estados") or {}
             m.stages = [(k, STAGE_LABELS[k], _number(stages[k])) for k in STAGE_LABELS
-                        if k in stages and _number(stages[k]) is not None]
+                        if k in stages and _number(stages[k]) is not None and states.get(k) != "pulado"]
             transcribe = _number(stages.get("transcribe"))
             if transcribe and m.audio_seconds:
                 m.transcribe_speed = m.audio_seconds / transcribe
@@ -197,7 +209,12 @@ def load(folder: str | Path) -> Metrics:
         m.audio_mode = m.audio_mode or AUDIO_MODES.get(meta.get("tratamento_audio"))
 
     if isinstance(confidence, dict):
-        m.coverage = _number(confidence.get("cobertura_fala"))
+        estimate = _number(confidence.get("cobertura_fala"))
+        if estimate is not None and 0 <= estimate <= 1:
+            m.coverage = estimate
+        m.warnings.extend(x for x in confidence.get("avisos") or [] if isinstance(x, str))
+        if m.coverage is not None and m.coverage < .8 and not m.warnings:
+            m.warnings.append("Parte da fala pode ter ficado de fora. Confira a gravação.")
     m.timeline, m.confidence = confidence_timeline(segments)
     m.low_minutes = [start for start, value in m.timeline if value < LOW_CONFIDENCE]
 
@@ -205,12 +222,21 @@ def load(folder: str | Path) -> Metrics:
         m.lufs = _number(diagnostic.get("lufs_integrado"))
         m.problems = [PROBLEM_LABELS.get(p, str(p)) for p in diagnostic.get("problemas") or []]
         m.treatments = [str(t).split(":")[0].strip() for t in diagnostic.get("tratamentos") or [] if str(t).strip()]
+        m.filtered = bool(diagnostic.get("filtros_aplicados", (folder / "audio_melhorado.wav").is_file()))
+        if not m.filtered:
+            m.treatments = [t for t in m.treatments if not t.startswith("Nenhum filtro")]
+        if diagnostic.get("modo_executado") in AUDIO_MODES:
+            m.audio_mode = AUDIO_MODES[diagnostic["modo_executado"]]
+        if any("teste de tratamentos falhou" in str(msg).lower() for msg in diagnostic.get("limitacoes") or []):
+            m.audio_mode = AUDIO_MODES["auto"]
+            m.warnings.append("A comparação falhou. Foi usado o modo automático.")
         probe = diagnostic.get("teste_tratamentos") or {}
         if isinstance(probe, dict) and probe.get("candidatos"):
             names = {c.get("chave"): c.get("nome") for c in probe["candidatos"] if isinstance(c, dict)}
             m.chosen_treatment = names.get(probe.get("escolhido"))
 
     if isinstance(review, dict) and review.get("status"):
+        m.incomplete_review = bool(review.get("blocos_incompletos"))
         m.review_status = review.get("status")
         m.local_warning = review.get("origem") == "local"
         m.review_score = _number(review.get("score_coesao"))

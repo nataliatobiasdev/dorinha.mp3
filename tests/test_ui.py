@@ -104,6 +104,7 @@ class WindowTest(unittest.TestCase):
         w = self.win
         folder = make_demand(self.tmp.name)
         w.refresh_recent()
+        self.assertTrue(wait_until(lambda: bool(w.sidebar._trash)))
         self.assertFalse(w.sidebar._trash[0].isVisible())
         w.show()
         w.sidebar.manage.setChecked(True)

@@ -7,8 +7,10 @@ to pipeline.run_job (in a QThread) and to credentials.py.
 from __future__ import annotations
 
 from pathlib import Path
+from PySide6.QtCore import QObject, QRunnable, QThreadPool, QSettings
+import recycle
 
-from PySide6.QtCore import Qt, Signal, Slot
+from PySide6.QtCore import Qt, Signal, Slot, QTimer
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow, QScrollArea,
                                QStackedWidget, QVBoxLayout, QWidget)
@@ -50,6 +52,21 @@ TEXT = {
 }
 
 
+class RecentResults(QObject):
+    ready = Signal(int, list)
+
+
+class ScanRecent(QRunnable):
+    def __init__(self, generation, folder, hidden):
+        super().__init__()
+        self.generation, self.folder, self.hidden = generation, folder, hidden
+        self.results = RecentResults()
+
+    def run(self):
+        items = D.recent(self.folder, hidden=self.hidden)
+        self.results.ready.emit(self.generation, items)
+
+
 class MainWindow(QMainWindow):
     start_requested = Signal(dict)       # {"file", "out_dir", "model", "review", "provider", "api_key", "provider_model"}
     save_key_requested = Signal(str, str)   # provider, key
@@ -66,6 +83,8 @@ class MainWindow(QMainWindow):
         self.setMinimumSize(T.SIZE["window_min_w"], T.SIZE["window_min_h"])
         self.resize(*self._initial_size())
         self.busy = False
+        self.close_pending = False
+        self.wait_for_workers = lambda: False
         self._job_folder: str | None = None
 
         bg = Background()
@@ -75,7 +94,13 @@ class MainWindow(QMainWindow):
         root.setContentsMargins(m, m, m, m)
         root.setSpacing(m)
 
+        self._recent_id = 0
+        self._recents_timer = QTimer(self, singleShot=True, interval=300)
+        self._recents_timer.timeout.connect(self.refresh_recent)
+        self._settings = QSettings("Dorinha", "Recentes")
+        self.confirmed_folder = None
         self.sidebar = Sidebar()
+        self.sidebar.hide_requested.connect(self._hide_recent)
         self.sidebar.new_requested.connect(self.show_new)
         self.sidebar.demand_selected.connect(self.open_demand)
         self.sidebar.open_other_requested.connect(self._choose_demand)
@@ -137,7 +162,7 @@ class MainWindow(QMainWindow):
 
         self.out_picker = PathPicker("dir", out_dir)
         self.out_picker.pathChanged.connect(self._validate)
-        self.out_picker.pathChanged.connect(lambda _: self.refresh_recent())
+        self.out_picker.pathChanged.connect(self._queue_recents)
         lay.addWidget(Field(TEXT["out"], self.out_picker))
 
         self.model = SegmentedControl(MODELS, "medium")
@@ -236,8 +261,33 @@ class MainWindow(QMainWindow):
             return
         self.open_demand(folder)
 
+    def _queue_recents(self, *_):
+        self._recent_id += 1
+        self._recents_timer.start()
+
+    def _hidden(self):
+        return self._settings.value("hidden", [], type=list)
+
+    def _hide_recent(self, folder):
+        if not self.busy and self._ask("Remover dos recentes?", "Os arquivos ficam na pasta. Você pode abri-la de novo a qualquer momento.", "Remover dos recentes"):
+            hidden = self._hidden()
+            hidden.append(D.path_key(folder))
+            self._settings.setValue("hidden", hidden[-500:])
+            self.demand_deleted(folder)
+
     def refresh_recent(self):
-        self.sidebar.set_recent(D.recent(self.out_picker.path()) if hasattr(self, "out_picker") else [])
+        self._recents_timer.stop()
+        self._recent_id += 1
+        task = ScanRecent(self._recent_id, self.out_picker.path(), set(self._hidden()))
+        task.results.ready.connect(self._recent_ready, Qt.QueuedConnection)
+        QThreadPool.globalInstance().start(task)
+
+    @Slot(int, list)
+    def _recent_ready(self, generation, items):
+        if generation == self._recent_id:
+            self.sidebar.set_recent(items)
+            if self.pages.currentIndex() == self.PAGE_DEMAND and self.demand_view.demand:
+                self.sidebar.select_demand(str(self.demand_view.demand.folder))
 
     # ── Slots for the controller ─────────────────────────────────────────
     @Slot(str, str)
@@ -263,13 +313,27 @@ class MainWindow(QMainWindow):
                              "Fechar e interromper", "Continuar transcrevendo")
         return self._ask("Fechar a Dorinha?", "Os arquivos salvos continuarão disponíveis na pasta de cada transcrição.", "Fechar")
 
+    def resume_close(self):
+        if self.close_pending and not self.wait_for_workers():
+            QTimer.singleShot(0, self.close)
+
     def closeEvent(self, event):
+        if self.close_pending:
+            event.setAccepted(not self.wait_for_workers())
+            return
         if getattr(self, "closing_for_update", False):   # o instalador vai abrir a Dorinha de novo
             event.accept()
             return
         if self.confirm_close():
             if self.busy:
                 self.cancel_requested.emit()
+            if self.wait_for_workers():
+                self.close_pending = True
+                self.setEnabled(False)
+                self.setWindowTitle("Dorinha · Finalizando…")
+                self.progress.cancel.setText("Interrompendo…")
+                event.ignore()
+                return
             event.accept()
         else:
             event.ignore()
@@ -277,12 +341,19 @@ class MainWindow(QMainWindow):
     def _confirm_delete(self, folder: str):
         if self.busy:
             return
-        name = Path(folder).name
-        # Allow Qt to wrap even long, unbroken directory names.
-        name = "\u200b".join(name[i:i + 16] for i in range(0, len(name), 16))
-        if self._ask("Mover para a Lixeira?", f"A pasta “{name}” e todos os arquivos dela vão para a Lixeira do Windows. "
-                     "Você pode restaurá-la de lá.", "Mover para a Lixeira"):
+        try:
+            identity = recycle.verify(folder, self.out_picker.path())
+        except (OSError, RuntimeError) as exc:
+            self.show_new()
+            self.status.set("warn", str(exc))
+            return
+        name = str(Path(folder).absolute())
+        name = "\u200b".join(name[i:i+16] for i in range(0, len(name), 16))
+        if self._ask("Mover para a Lixeira?", f"A pasta inteira será enviada à Lixeira do Windows.\n\n{name}\n\n"
+                     "Para manter os arquivos, cancele e use × em Gerenciar.", "Mover para a Lixeira"):
+            self.confirmed_folder = identity
             self.delete_demand_requested.emit(folder)
+            self.confirmed_folder = None
 
     @Slot(str)
     def demand_deleted(self, folder: str):

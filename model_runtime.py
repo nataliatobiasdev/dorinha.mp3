@@ -8,7 +8,7 @@ import ctypes
 import os
 import shutil
 import threading
-import time
+from job_control import checkpoint, pause
 from pathlib import Path
 
 MODEL_FILES = ('config.json', 'preprocessor_config.json', 'model.bin', 'tokenizer.json',
@@ -113,20 +113,42 @@ def _download(repo, target):
 
 
 def model_path(name, fresh=False):
-    """Pasta com o modelo em arquivos comuns. fresh=True apaga e baixa de novo."""
+    """Stage repairs separately and restore the previous folder if publication fails."""
+    from tempfile import TemporaryDirectory
+    from filelock import FileLock
     target = models_dir() / name.replace('/', '--')
-    if fresh and target.exists():
-        shutil.rmtree(target, ignore_errors=True)
-    if _complete(target):
-        return str(target)
-    repo = _repo(name)
-    if fresh or not _from_hf_cache(repo, target):
-        _download(repo, target)
-    missing = [f for f in REQUIRED if not (target / f).is_file() or (target / f).stat().st_size == 0]
-    if missing:
-        raise RuntimeError('O download do modelo ficou incompleto (' + ', '.join(missing) + '). '
-                           'Confira a internet e tente de novo.')
-    (target / MARKER).write_text(repo, encoding='utf-8')
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with FileLock(str(target) + '.lock', timeout=60):
+        checkpoint()
+        backup = target.with_name(target.name + '.previous')
+        if not target.exists() and backup.exists():
+            backup.rename(target)
+        if not fresh and _complete(target):
+            return str(target)
+        repo = _repo(name)
+        with TemporaryDirectory(dir=target.parent, prefix='.preparando-') as tmp:
+            staged = Path(tmp) / 'model'
+            if fresh or not _from_hf_cache(repo, staged):
+                checkpoint()
+                _download(repo, staged)
+            checkpoint()
+            missing = [f for f in REQUIRED if not (staged / f).is_file() or not (staged / f).stat().st_size]
+            if missing:
+                raise RuntimeError('O download do modelo ficou incompleto (' + ', '.join(missing) + '). '
+                                   'Confira a internet e tente de novo.')
+            (staged / MARKER).write_text(repo, encoding='utf-8')
+            if backup.exists():
+                shutil.rmtree(backup)
+            if target.exists():
+                target.rename(backup)
+            try:
+                staged.rename(target)
+            except OSError:
+                if backup.exists():
+                    backup.rename(target)
+                raise
+        if backup.exists():
+            shutil.rmtree(backup, ignore_errors=True)
     return str(target)
 
 
@@ -135,11 +157,12 @@ def _create(factory, name, device, compute_type, attempts=4, wait=3.0):
     # alguns segundos e o CTranslate2 falha com "Unable to open file". Tenta de novo.
     for attempt in range(attempts):
         try:
+            checkpoint()
             return factory(name, device=device, compute_type=compute_type)
         except Exception as exc:
             if 'unable to open file' not in str(exc).lower() or attempt == attempts - 1:
                 raise
-            time.sleep(wait)
+            pause(wait)
 
 
 def _load(factory, name, device, compute_type, resolve):

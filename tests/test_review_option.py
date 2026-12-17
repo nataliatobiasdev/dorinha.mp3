@@ -11,15 +11,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import pipeline  # noqa: E402
 
 
-class DocumentStub:
-    def add_heading(self, *args, **kwargs): pass
-    def add_paragraph(self, *args, **kwargs):
-        from unittest.mock import MagicMock
-        return MagicMock()
-    def add_page_break(self): pass
-    def save(self, path): Path(path).write_text('documento', encoding='utf-8')
-
-
 class WhisperStub:
     def __init__(self, *args, **kwargs): pass
     def transcribe(self, *args, **kwargs):
@@ -55,7 +46,6 @@ class ReviewTest(unittest.TestCase):
                  patch.object(pipeline.adaptive_audio, 'process', side_effect=process), \
                  patch.object(pipeline, 'WhisperModel', WhisperStub), \
                  patch.object(pipeline.model_runtime, 'model_path', side_effect=lambda name, fresh=False: name), \
-                 patch.object(pipeline, 'Document', DocumentStub), \
                  patch.object(pipeline.quality_gate, 'local_rejection', return_value='Trecho comprometido' if local_stop else None), \
                  patch.object(pipeline.quality_gate, 'normalize', return_value=assessment) as normalize:
                 events = []
@@ -112,8 +102,7 @@ class ReviewTest(unittest.TestCase):
                  patch.object(pipeline.adaptive_audio, 'treatment_plan', return_value={'cleanup': False, 'volume': False}), \
                  patch.object(pipeline.adaptive_audio, 'process', side_effect=process), \
                  patch.object(pipeline.model_runtime, 'get_model', side_effect=[(GPU(), 'cuda', False), (WhisperStub(), 'cpu', False)]), \
-                 patch.object(pipeline.model_runtime, 'disable_cuda'), \
-                 patch.object(pipeline, 'Document', DocumentStub):
+                 patch.object(pipeline.model_runtime, 'disable_cuda'):
                 events = []
                 job = pipeline.run_job(str(source), tmp, '', 'small', events.append, review=False)
             self.assertEqual((job / 'gpu_parcial_transcricao_original.txt').read_text(encoding='utf-8').strip(), 'Parcial.')

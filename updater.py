@@ -18,6 +18,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import requests
+import sys
+from job_control import save_text
 
 REPO = 'nataliatobiasdev/dorinha.mp3'
 ASSET = 'Dorinha-Instalador.exe'
@@ -57,12 +59,16 @@ def newer(release: Release | None, current: str) -> bool:
     return bool(release and mine and release.version > mine)
 
 
+def _development_api():
+    return None if getattr(sys, 'frozen', False) else os.environ.get(API_OVERRIDE)
+
+
 def api_url() -> str:
-    return os.environ.get(API_OVERRIDE) or f'https://api.github.com/repos/{REPO}/releases/latest'
+    return _development_api() or f'https://api.github.com/repos/{REPO}/releases/latest'
 
 
 def _allowed_download(url: str) -> bool:
-    if os.environ.get(API_OVERRIDE):
+    if _development_api():
         return url.startswith(('http://127.0.0.1', 'http://localhost', 'https://'))
     return url.startswith(f'https://github.com/{REPO}/releases/download/')
 
@@ -189,7 +195,7 @@ def save_state(**changes):
     path = state_path()
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding='utf-8')
+        save_text(path, json.dumps(state, ensure_ascii=False, indent=2))
     except OSError:
         pass
     return state

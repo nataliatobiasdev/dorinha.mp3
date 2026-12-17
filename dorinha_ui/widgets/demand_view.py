@@ -200,6 +200,17 @@ class DemandView(QWidget):
         tech = [f for f in d.files if f.group == "tech"]
         stats = metrics.load(d.folder)
         self.dashboard = None
+        if stats.status in ("interrompido", "em_andamento"):
+            self.kicker.setText("INTERROMPIDA" if stats.status == "interrompido" else "TRANSCRIÇÃO INCOMPLETA")
+            self.banner.setText("A transcrição não terminou. Os arquivos disponíveis estão abaixo.")
+            set_prop(self.banner, "tone", "info")
+            self.banner.show()
+        elif stats.warnings and not stats.finished:
+            self.banner.setText(" ".join(stats.warnings))
+            set_prop(self.banner, "tone", "info")
+            self.banner.show()
+        if stats.incomplete_review:
+            self.quality.setText("Revisão incompleta")
         if stats.finished:
             self.dashboard = Dashboard(stats)
             self.body.addWidget(self.dashboard.hero)

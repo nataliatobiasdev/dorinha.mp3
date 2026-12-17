@@ -248,7 +248,7 @@ class ConfidenceChart(QWidget):
         r = QRectF(self.rect()).adjusted(self.PAD_L, self.PAD_T, -self.PAD_R, -self.PAD_B)
         n = len(self.timeline)
         def pt(i, v):
-            x = r.left() + (r.width() * (i / (n - 1)) if n > 1 else r.width() / 2)
+            x = r.left() + (r.width() * self.timeline[i][0] / self.timeline[-1][0] if n > 1 else r.width() / 2)
             return QPointF(x, r.bottom() - r.height() * v)
         return r, pt
 
@@ -269,15 +269,28 @@ class ConfidenceChart(QWidget):
         if not self.timeline:
             return
         pts = [pt(i, v) for i, (_, v) in enumerate(self.timeline)]
-        line = QPainterPath(pts[0])
-        for a, b in zip(pts, pts[1:]):
-            mid = (a.x() + b.x()) / 2
-            line.cubicTo(QPointF(mid, a.y()), QPointF(mid, b.y()), b)
-        area = QPainterPath(line)
-        area.lineTo(QPointF(pts[-1].x(), r.bottom()))
-        area.lineTo(QPointF(pts[0].x(), r.bottom()))
-        area.closeSubpath()
-        p.fillPath(area, qcolor(SERIES, 30))
+        # Leave intervals without measurements blank. A contiguous run has its own area.
+        line = QPainterPath()
+        first = 0
+        for i, point in enumerate(pts):
+            if not i or self.timeline[i][0] - self.timeline[i-1][0] > M.BUCKET_SECONDS:
+                first = i
+                line.moveTo(point)
+                area = QPainterPath(point)
+            else:
+                a = pts[i-1]
+                mid = (a.x() + point.x()) / 2
+                for path in (line, area):
+                    path.cubicTo(QPointF(mid, a.y()), QPointF(mid, point.y()), point)
+            if i == len(pts)-1 or self.timeline[i+1][0] - self.timeline[i][0] > M.BUCKET_SECONDS:
+                if i == first:
+                    p.setPen(Qt.NoPen)
+                    p.setBrush(qcolor(SERIES))
+                    p.drawEllipse(point, 3, 3)
+                area.lineTo(QPointF(point.x(), r.bottom()))
+                area.lineTo(QPointF(pts[first].x(), r.bottom()))
+                area.closeSubpath()
+                p.fillPath(area, qcolor(SERIES, 30))
         # linha de referência
         y = r.bottom() - r.height() * self.threshold
         p.setPen(QPen(qcolor("ink_2"), 1.5, Qt.CustomDashLine))
@@ -302,6 +315,8 @@ class ConfidenceChart(QWidget):
         n = len(self.timeline)
         for i in sorted({0, n // 2, n - 1}):
             q = pts[i]
+            if 0 < i < n-1 and min(q.x() - pts[0].x(), pts[-1].x() - q.x()) < 84:
+                continue
             label = M.clock(self.timeline[i][0])
             align = Qt.AlignLeft if i == 0 else (Qt.AlignRight if i == n - 1 else Qt.AlignHCenter)
             box = QRectF(q.x() - (0 if i == 0 else (60 if i == n - 1 else 30)), r.bottom() + 6, 60, 14)
@@ -320,8 +335,7 @@ class ConfidenceChart(QWidget):
             return
         r, pt = self._geo()
         n = len(self.timeline)
-        i = 0 if n == 1 else round((e.position().x() - r.left()) / r.width() * (n - 1))
-        i = max(0, min(n - 1, i))
+        i = min(range(n), key=lambda j: abs(e.position().x() - pt(j, 0).x()))
         if i != self.hover:
             self.hover = i
             start, v = self.timeline[i]
@@ -362,7 +376,7 @@ class StageBars(QWidget):
         badge = 22
         label_w = badge + max((fm.horizontalAdvance(s[1]) for s in self.stages), default=0) + 10
         value_w = 70
-        top = max(s[2] for s in self.stages) if self.stages else 1
+        top = max((s[2] for s in self.stages), default=1) or 1
         avail = max(10.0, self.width() - label_w - value_w)
         for i, (_, label, sec) in enumerate(self.stages):
             y = i * self.ROW + 4
@@ -404,7 +418,7 @@ class Dashboard(QWidget):
         row = QHBoxLayout(card)
         row.setContentsMargins(16, 12, 22, 12)
         row.setSpacing(16)
-        attention = bool(m.low_minutes or m.review_status in ("REPROVADA", "APROVADA_COM_RESSALVAS"))
+        attention = bool(m.warnings or m.low_minutes or m.review_status in ("REPROVADA", "APROVADA_COM_RESSALVAS"))
         self.dorinha = ResultDorinha(width=120, attention=attention)
         row.addWidget(self.dorinha, 0, Qt.AlignVCenter)
         col = QVBoxLayout()
@@ -432,6 +446,12 @@ class Dashboard(QWidget):
             sub = _label(line[:1].upper() + line[1:])
             sub.setStyleSheet("font-size: 14px;")
             col.addWidget(sub)
+        if m.warnings:
+            note = _label(" ".join(m.warnings))
+            note.setTextFormat(Qt.PlainText)
+            note.setWordWrap(True)
+            note.setStyleSheet(f"color: {T.COLORS['info_fg']}; font-size: 14px;")
+            col.addWidget(note)
         col.addWidget(_flow(CheckChip(text) for text in self._achievements(m)))
         chips = []
         if m.audio_mode:
@@ -454,12 +474,14 @@ class Dashboard(QWidget):
         out = []
         if "analyze" in keys:
             out.append("Áudio analisado")
-        if m.treatments or "cleanup" in keys or "volume" in keys:
+        if m.filtered:
             out.append("Áudio tratado")
+        elif m.audio_mode:
+            out.append("Áudio original")
         if "transcribe" in keys or m.words:
             out.append("Fala transcrita")
         if m.review_status and not m.local_warning:
-            out.append("Texto revisado")
+            out.append("Revisão incompleta" if m.incomplete_review else "Texto revisado")
         return out
 
     def _kpi(self, title: str, value: str, note: str, ring: tuple[float | None, str] | None = None, tip: str = ""):
@@ -487,9 +509,9 @@ class Dashboard(QWidget):
         if m.coverage is not None:
             note = ("quase toda a fala detectada tem texto" if m.coverage >= 0.95 else
                     "a maior parte da fala detectada tem texto" if m.coverage >= 0.8 else "parte da fala pode ter ficado de fora")
-            out.append(self._kpi("Fala capturada", f"{m.coverage:.0%}", note,
+            out.append(self._kpi("Cobertura estimada", f"{m.coverage:.0%}", note,
                                  (m.coverage, f"{m.coverage * 100:.0f}%"),
-                                 "Parte da fala detectada pelo VAD que tem texto. Abaixo de 80%, trechos podem ter sido pulados."))
+                                 "Estimativa pela duração dos trechos com texto e da voz detectada. Abaixo de 80%, trechos podem ter sido pulados."))
         if m.confidence is not None:
             out.append(self._kpi("Confiança média", f"{m.confidence:.0%}", "indicador do Whisper, não taxa de acerto",
                                  (m.confidence, f"{m.confidence * 100:.0f}%"),
@@ -550,7 +572,7 @@ class Dashboard(QWidget):
             top.addWidget(Ring(m.review_score / 10, M.decimal(m.review_score), size=70), 0, Qt.AlignTop)
         col = QVBoxLayout()
         col.setSpacing(3)
-        status = QLabel(names.get(m.review_status, m.review_status or ""))
+        status = QLabel("Revisão incompleta" if m.incomplete_review else names.get(m.review_status, m.review_status or ""))
         status.setFont(font("button_s"))
         status.setStyleSheet(f"color: {INK};")
         col.addWidget(status)

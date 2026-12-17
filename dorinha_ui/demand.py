@@ -112,20 +112,54 @@ def load(folder: str | Path) -> Demand:
             continue
         files.append(DemandFile(name, label, group, path, exists, _size(path) if exists else None))
     try:
-        modified = datetime.fromtimestamp(folder.stat().st_mtime)
-    except OSError:
+        modified = created(folder, manifest(folder) or {})
+    except (OSError, ValueError, OverflowError):
         modified = datetime.now()
     return Demand(folder, video, review, files, quality, note, modified)
 
 
-def recent(root: str | Path, limit: int = 8) -> list[Demand]:
-    """Demands directly inside the output folder, newest first."""
+def manifest(folder):
     try:
-        dirs = [d for d in Path(root).iterdir() if d.is_dir() and (d / "demanda.json").is_file()]
+        meta = json.loads((Path(folder) / "demanda.json").read_text(encoding="utf-8"))
+        if (isinstance(meta, dict) and isinstance(meta.get("video_original"), str)
+                and meta["video_original"].strip() and isinstance(meta.get("revisao_ia"), bool)):
+            return meta
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def created(folder, meta):
+    try:
+        return datetime.fromisoformat(meta["criado_em"]).astimezone().replace(tzinfo=None)
+    except (TypeError, KeyError, ValueError, OverflowError):
+        return datetime.fromtimestamp(folder.stat().st_mtime)
+
+
+def path_key(folder):
+    from hashlib import sha256
+    return sha256(str(Path(folder).absolute()).casefold().encode()).hexdigest()
+
+
+def recent(root: str | Path, limit: int = 8, hidden=()) -> list[Demand]:
+    """Validate before listing. Read details only for visible demands."""
+    candidates = []
+    if not root:
+        return []
+    try:
+        for folder in Path(root).iterdir():
+            try:
+                if (hidden and path_key(folder) in hidden) or not folder.is_dir() or folder.is_symlink():
+                    continue
+                meta = manifest(folder)
+                if meta:
+                    candidates.append((created(folder, meta), folder))
+            except (OSError, ValueError, OverflowError):
+                continue
     except OSError:
         return []
-    dirs.sort(key=lambda d: d.stat().st_mtime, reverse=True)
-    return [load(d) for d in dirs[:limit]]
+    candidates.sort(reverse=True)
+    return [load(folder) for _, folder in candidates[:limit]]
 
 
 def human_size(n: int | None) -> str:

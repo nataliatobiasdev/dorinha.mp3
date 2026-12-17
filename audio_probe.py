@@ -13,6 +13,7 @@ from pathlib import Path
 import numpy as np
 
 import adaptive_audio
+from job_control import checkpoint
 
 WHISPER_OPTIONS = dict(language='pt', beam_size=5, vad_filter=True, condition_on_previous_text=False,
                        no_speech_threshold=None)
@@ -27,11 +28,17 @@ def pick_windows(wav_path, count=3, seconds=20):
     """
     with wave.open(str(wav_path), 'rb') as audio:
         rate, total = audio.getframerate(), audio.getnframes()
-        data = np.frombuffer(audio.readframes(total), dtype='<i2').astype(np.float32) / 32768.0
-    n = len(data) // rate
-    if n < seconds:
-        return [(0, total / rate)]
-    sec_db = 10 * np.log10(np.mean(data[:n * rate].reshape(n, rate) ** 2, axis=1) + 1e-12)
+        n = total // rate
+        if n < seconds:
+            return [(0, total / rate)]
+        sec_db = np.empty(n, dtype=np.float32)
+        for offset in range(0, n, 10):
+            checkpoint()
+            batch = min(10, n - offset)
+            samples = np.frombuffer(audio.readframes(batch*rate), dtype='<i2').astype(np.float32)
+            samples /= 32768.0
+            np.square(samples, out=samples)
+            sec_db[offset:offset+batch] = 10 * np.log10(np.mean(samples.reshape(batch, rate), axis=1) + 1e-12)
     audible = sec_db[sec_db > -70]
     if not len(audible):
         return [(0.0, float(seconds))]
@@ -68,6 +75,7 @@ def _cut(source, target, start, seconds):
 def score(model, path):
     segments, info = model.transcribe(str(path), **WHISPER_OPTIONS)
     segments = list(segments)
+    checkpoint()
     duration = sum(max(0.0, s.end - s.start) for s in segments)
     speech = getattr(info, 'duration_after_vad', None) or duration
     if not segments or not duration:
@@ -83,7 +91,7 @@ def choose(original, diagnostic, plan, ffmpeg, model, progress, count=3, seconds
     candidates = adaptive_audio.variants(plan, diagnostic)
     windows = pick_windows(original, count, seconds)
     work = Path(tempfile.mkdtemp(prefix='dorinha_teste_'))
-    report = {'trechos_segundos': [w[0] for w in windows], 'duracao_trecho_segundos': seconds, 'candidatos': []}
+    report = {'trechos_segundos': [w[0] for w in windows], 'duracao_trecho_segundos': windows[0][1], 'candidatos': []}
     try:
         clips = []
         for i, (start, length) in enumerate(windows):
@@ -98,8 +106,9 @@ def choose(original, diagnostic, plan, ffmpeg, model, progress, count=3, seconds
                           'fraction': done / steps})
                 treated = work / f'{key}_{clip.name}'
                 scratch = {'tratamentos': [], 'limitacoes': []}
-                adaptive_audio.process(clip, treated, scratch, ffmpeg, lambda _: None, plan=candidate)
-                results.append(score(model, treated))
+                actual = adaptive_audio.process(clip, treated, scratch, ffmpeg, lambda _: None, plan=candidate)
+                checkpoint()
+                results.append(score(model, actual))
                 done += 1
             report['candidatos'].append({
                 'chave': key, 'nome': label, 'passos': candidate['passos'],

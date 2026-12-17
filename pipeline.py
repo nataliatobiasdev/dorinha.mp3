@@ -2,8 +2,8 @@
 import json
 import math
 import tempfile
-import time
 import wave
+from datetime import datetime
 from pathlib import Path
 
 import imageio_ffmpeg
@@ -16,6 +16,7 @@ import model_runtime
 import quality_gate
 import text_normalizer
 from progress_tracker import ProgressTracker
+from job_control import JobCancelled, checkpoint, staged_file, save_text
 
 
 def format_time(seconds):
@@ -46,7 +47,7 @@ def save_document(path, video, text, blocks, confidence, diagnostic, assessment=
         doc.add_paragraph('Avaliação de coesão: ' + assessment['status'])
         if assessment['status'] == 'REPROVADA':
             doc.add_heading('TRANSCRIÇÃO POTENCIALMENTE COMPROMETIDA — CONFIRA O ÁUDIO', level=1)
-            origem = 'Motivo identificado localmente: ' if assessment.get('origem') == 'local' else 'Motivo indicado pela IA: '
+            origem = 'Motivo: '
             doc.add_paragraph(origem + assessment['diagnostico_ia'])
             doc.add_paragraph('Falhas detectadas no áudio: ' + ('; '.join(diagnostic['falhas']) or 'Nenhuma falha detectada pelos testes disponíveis.'))
             if assessment.get('origem') != 'local':
@@ -67,7 +68,7 @@ def save_document(path, video, text, blocks, confidence, diagnostic, assessment=
         doc.add_page_break()
         doc.add_heading('Texto revisado pela IA', level=1)
         if assessment['status'] == 'REPROVADA':
-            doc.add_paragraph('A IA considerou o texto comprometido. Use esta versão só depois de conferir o áudio.')
+            doc.add_paragraph(assessment.get('alerta_documento') or 'Confira esta versão com o áudio antes de usá-la.')
         if assessment.get('trechos_atencao'):
             doc.add_heading('Trechos para conferir com o áudio', level=2)
             for item in assessment['trechos_atencao']:
@@ -88,7 +89,11 @@ def save_document(path, video, text, blocks, confidence, diagnostic, assessment=
         paragraph = doc.add_paragraph()
         paragraph.add_run(f'[{text_normalizer.format_timestamp(start)}] ').bold = True
         paragraph.add_run(block)
-    doc.save(path)
+    checkpoint()
+    with staged_file(path) as tmp:
+        doc.save(tmp)
+        Document(tmp)  # Reopen the package before replacing the last readable document.
+        checkpoint()
 
 
 def run_job(video, folder, key, model, progress, job_created=None, review=True, provider='gemini', provider_model=None,
@@ -99,13 +104,18 @@ def run_job(video, folder, key, model, progress, job_created=None, review=True, 
     try:
         return _run_job(video, folder, key, model, tracker, job_created, review, provider, provider_model, audio_mode)
     except Exception as exc:
-        cancelled = type(exc).__name__ == 'JobCancelled'   # interrupção pedida pela pessoa, não é erro
+        try:
+            checkpoint()
+        except JobCancelled:
+            tracker.fail('interrompido')
+            raise
+        cancelled = isinstance(exc, JobCancelled)   # interrupção pedida pela pessoa, não é erro
         tracker.fail('interrompido' if cancelled else 'falhou')
         job = getattr(tracker, 'job_folder', None)
         if job is not None and not cancelled:
-            import traceback
-            try:  # registra o erro na pasta da demanda para facilitar o diagnóstico
-                (Path(job) / 'erro.txt').write_text(traceback.format_exc(), encoding='utf-8')
+            try:
+                save_text(Path(job) / 'erro.txt',
+                          f'Etapa {tracker.current} · {type(exc).__name__}. Confira a etapa e tente novamente.')
             except OSError:
                 pass
         raise
@@ -114,12 +124,14 @@ def run_job(video, folder, key, model, progress, job_created=None, review=True, 
 def _run_job(video, folder, key, model, tracker, job_created, review, provider='gemini', provider_model=None,
              audio_mode='auto'):
     tracker.emit('extract', 'Preparando o áudio do arquivo.')
-    job = Path(tempfile.mkdtemp(prefix=Path(video).stem + '_', dir=Path(folder)))
+    job = Path(tempfile.mkdtemp(prefix=datetime.now().strftime('%Y-%m-%d_%H%M_') + Path(video).stem[:80] + '_', dir=Path(folder)))
     tracker.attach_timing(job / 'tempos_processamento.json')
     tracker.job_folder = job
-    adaptive_audio.write_json(job / 'demanda.json', {'video_original': str(Path(video).resolve()), 'revisao_ia': review,
-                                                       'provedor_revisao': provider if review else None,
-                                                       'modelo_whisper': model, 'tratamento_audio': audio_mode})
+    manifest = {'versao': 2, 'id': job.name, 'criado_em': datetime.now().astimezone().isoformat(),
+                'video_original': Path(video).name, 'revisao_ia': review,
+                'provedor_revisao': provider if review else None,
+                'modelo_whisper': model, 'tratamento_audio': audio_mode}
+    adaptive_audio.write_json(job / 'demanda.json', manifest)
     if job_created:
         job_created(job)
     raw_path, original, audio = job / 'transcricao_original.txt', job / 'audio_original.wav', job / 'audio_melhorado.wav'
@@ -131,20 +143,29 @@ def _run_job(video, folder, key, model, tracker, job_created, review, provider='
     diagnostic['canais'] = loudness.get('canais')
     if (loudness.get('canais') or {}).get('motivo'):
         diagnostic['tratamentos'].append(loudness['canais']['motivo'])
-    tracker.emit('analyze', 'Comparando cinco trechos ao longo da gravação.')
+    tracker.emit('analyze', 'Analisando amostras da gravação.')
     diagnostic['analise_amostras'] = adaptive_audio.analyze_samples(original, ffmpeg, job / 'amostras')
     adaptive_audio.write_json(job / 'diagnostico_audio.json', diagnostic)
     plan = adaptive_audio.treatment_plan(diagnostic, mode=audio_mode)
     if audio_mode == 'testar':
         tracker.emit('analyze', 'Preparando o teste de tratamentos. No primeiro uso, pode ser necessário baixar o modelo.', fraction=0)
         try:
+            checkpoint()
             probe_model, _, _ = model_runtime.get_model(model, WhisperModel)
             def probe_event(data):
                 tracker.emit('analyze', data['action'], fraction=data.get('fraction'))
             plan, diagnostic['teste_tratamentos'] = audio_probe.choose(original, diagnostic, plan, ffmpeg, probe_model, probe_event)
-        except Exception as exc:  # o teste é uma melhoria opcional; nunca derruba a demanda
-            diagnostic['limitacoes'].append(f'O teste de tratamentos falhou ({exc}); usado o tratamento automático.')
+        except JobCancelled:
+            raise
+        except Exception:
+            checkpoint()
+            audio_mode = 'auto'
+            notice = 'Não consegui comparar os trechos. Usei o modo automático.'
+            diagnostic['aviso_comparacao'] = notice
+            diagnostic['limitacoes'].append(notice)
+            tracker.emit('analyze', notice)
         adaptive_audio.write_json(job / 'diagnostico_audio.json', diagnostic)
+    diagnostic['modo_executado'] = audio_mode
     tracker.configure(cleanup=plan['cleanup'], volume=plan['volume'])
     def treatment_event(data):
         tracker.emit(data['stage'], data['action'], fraction=data.get('fraction'), status=data.get('status', 'em_andamento'))
@@ -152,6 +173,7 @@ def _run_job(video, folder, key, model, tracker, job_created, review, provider='
     audio = adaptive_audio.process(original, audio, diagnostic, ffmpeg, treatment_event, plan=plan)
     adaptive_audio.write_json(job / 'diagnostico_audio.json', diagnostic)
     tracker.emit('transcribe', 'Preparando o reconhecimento de fala. No primeiro uso, pode ser necessário baixar arquivos.')
+    checkpoint()
     whisper, device, reused = model_runtime.get_model(model, WhisperModel)
     tracker.set_metadata(dispositivo=device, modelo=model, modelo_reutilizado=reused, vad_ativo=True,
                          tratamento_audio=audio_mode)
@@ -170,6 +192,7 @@ def _run_job(video, folder, key, model, tracker, job_created, review, provider='
         segment_data = []
         with raw_path.open('w', encoding='utf-8') as out, (job / 'segmentos.jsonl').open('w', encoding='utf-8') as segfile:
             for segment in segments:
+                checkpoint()
                 out.write(segment.text.strip() + '\n')
                 out.flush()
                 def finite(value):
@@ -187,7 +210,7 @@ def _run_job(video, folder, key, model, tracker, job_created, review, provider='
     try:
         segment_data = decode(whisper)
     except Exception as exc:
-        if device != 'cuda' or not model_runtime.cuda_error(exc):
+        if isinstance(exc, JobCancelled) or device != 'cuda' or not model_runtime.cuda_error(exc):
             raise
         # A inferência é preguiçosa e pode falhar após produzir texto. Conserva a
         # parte já produzida antes de reiniciar integralmente na CPU.
@@ -195,6 +218,7 @@ def _run_job(video, folder, key, model, tracker, job_created, review, provider='
             partial = job / filename
             if partial.exists():
                 partial.replace(job / ('gpu_parcial_' + filename))
+        tracker.record_decode()
         tracker.emit('transcribe', 'Aceleração indisponível. Continuando no computador.')
         model_runtime.disable_cuda()
         whisper, device, _ = model_runtime.get_model(model, WhisperModel, force_cpu=True)
@@ -206,20 +230,20 @@ def _run_job(video, folder, key, model, tracker, job_created, review, provider='
         raise ValueError('Nenhuma fala foi reconhecida. Confira o áudio e tente outro modelo.')
     # Indicadores usam o texto bruto (repetições são sinal de problema); documentos usam o corrido.
     confidence = quality_gate.local_flags(text, segment_data, speech_seconds[0])
+    if diagnostic.get('aviso_comparacao'):
+        confidence['avisos'].append(diagnostic['aviso_comparacao'])
     confidence['avisos'] += [f for f in diagnostic['falhas'] if f.startswith('Voz abafada')]
     tracker.emit('transcribe', 'Juntando o texto em parágrafos e ajustando a pontuação.', fraction=1)
     flowing = text_normalizer.normalize_segments(segment_data) or text
-    (job / 'transcricao.txt').write_text(flowing, encoding='utf-8')
+    save_text(job / 'transcricao.txt', flowing)
     blocks = text_normalizer.timestamped_paragraphs(segment_data)
-    (job / 'transcricao_com_tempos.txt').write_text(text_normalizer.timestamped_text(segment_data), encoding='utf-8')
+    save_text(job / 'transcricao_com_tempos.txt', text_normalizer.format_blocks(blocks))
     adaptive_audio.write_json(job / 'confianca_transcricao.json', confidence)
     # Documento bruto é preservado inclusive se a chamada de IA falhar.
-    try:
-        save_document(job / 'transcricao.docx', video, flowing, blocks, confidence, diagnostic)
-    except Exception:
-        tracker.emit('document', 'Preparando o documento da transcrição.')
-        raise
     if review:
+        tracker.emit('review', 'Salvando a versão local antes da revisão.')
+        with tracker.measure_document():
+            save_document(job / 'transcricao.docx', video, flowing, blocks, confidence, diagnostic)
         reason = quality_gate.local_rejection(text, segment_data)
         metadata = {'falhas_audio': diagnostic['falhas'], 'tratamentos_aplicados': diagnostic['tratamentos'],
                     'metricas_audio': {k: diagnostic[k] for k in ('lufs_integrado', 'fracao_clipping', 'contraste_energia_db', 'flatness_janelas_baixas')},
@@ -235,17 +259,21 @@ def _run_job(video, folder, key, model, tracker, job_created, review, provider='
             tracker.emit('review', 'Verificando se o texto faz sentido e ajustando a pontuação.', fraction=0)
             def review_progress(data):
                 tracker.emit('review', 'Verificando se o texto faz sentido e ajustando a pontuação.', fraction=data.get('fraction'))
+            checkpoint()
             assessment = quality_gate.normalize(flowing, key, review_progress, metadata,
                                                 provider=provider, model=provider_model)
+        checkpoint()
         adaptive_audio.write_json(job / 'avaliacao_qualidade.json', assessment)
         if assessment.get('origem') != 'local':
-            (job / 'texto_normalizado.txt').write_text(assessment['texto_normalizado'], encoding='utf-8')
+            save_text(job / 'texto_normalizado.txt', assessment['texto_normalizado'])
         tracker.emit('document', 'Preparando o documento final.')
         # O mesmo documento, agora com a revisão. Se a revisão falhar, fica a versão sem ela.
         save_document(job / 'transcricao.docx', video, flowing, blocks, confidence, diagnostic, assessment)
     else:
         tracker.skip('review', 'Revisão com IA desativada; etapa pulada.')
         tracker.emit('document', 'Preparando o documento final.')
+        save_document(job / 'transcricao.docx', video, flowing, blocks, confidence, diagnostic)
+    checkpoint()
     tracker.finish('Arquivos da demanda salvos.')
     return job
 

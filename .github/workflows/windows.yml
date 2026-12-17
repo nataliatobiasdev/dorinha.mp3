@@ -1,8 +1,12 @@
 name: Compilar instalador Windows
 on:
   push:
+    paths-ignore: ['docs/**', '**/*.md']
   pull_request:
+    paths-ignore: ['docs/**', '**/*.md']
   workflow_dispatch:
+permissions:
+  contents: read
 jobs:
   build:
     runs-on: windows-latest
@@ -10,14 +14,21 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements-windows.lock
       - name: Instalar Inno Setup
         run: choco install innosetup --no-progress -y
-      - name: Gerar instalador
+      - name: Validar atualização a partir da v0.4.1
         shell: pwsh
-        run: ./build.ps1
+        run: |
+          $previous = Join-Path $env:RUNNER_TEMP 'Dorinha-0.4.1.exe'
+          Invoke-WebRequest 'https://github.com/nataliatobiasdev/dorinha.mp3/releases/download/v0.4.1/Dorinha-Instalador.exe' -OutFile $previous
+          if ((Get-FileHash $previous -Algorithm SHA256).Hash -ne '545944127e30745312b3568f103f8ce63b3f6dfec2ee3531544787ae8318dbfa') { throw 'SHA-256 da versão anterior inválido.' }
+          ./build.ps1 -PreviousInstaller $previous
+          Get-FileHash ./installer-output/Dorinha-Instalador.exe -Algorithm SHA256 | Format-List
       - uses: actions/upload-artifact@v4
         with:
           name: Dorinha-Windows
           path: installer-output/Dorinha-Instalador.exe
-
+          if-no-files-found: error

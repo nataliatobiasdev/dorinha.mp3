@@ -1,5 +1,7 @@
 #define MyAppName "Dorinha"
-#define MyAppVersion "0.4.1"
+#ifndef MyAppVersion
+  #error Use build.ps1 to set MyAppVersion
+#endif
 [Setup]
 AppId={{4D3F2D06-96C3-4D81-89EC-AB8A668740AA}
 AppName={#MyAppName}

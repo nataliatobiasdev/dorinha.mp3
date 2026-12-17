@@ -18,6 +18,9 @@ if len(sys.argv) == 3 and sys.argv[1] == '--self-test':
         import numpy as np
         import imageio_ffmpeg as ffmpeg
         import requests as _requests
+        import filelock
+        from win32com.shell import shell
+        from win32com.server import policy, exception
         import docx as _docx
         import noisereduce as _noisereduce
         from faster_whisper import WhisperModel as _WhisperModel
@@ -61,10 +64,8 @@ import updater
 from dorinha_ui import MainWindow, __version__ as VERSION, apply_theme
 from dorinha_ui.widgets import UpdateDialog
 from progress_tracker import STEPS
-
-
-class JobCancelled(Exception):
-    """A pessoa pediu para interromper a tarefa."""
+from threading import Event
+from job_control import JobCancelled, cancellation_scope, checkpoint
 
 
 class JobWorker(QObject):
@@ -80,34 +81,33 @@ class JobWorker(QObject):
         super().__init__()
         self.job = job
         self._stage = 'Processo'
-        self._cancel = False
-        self._raised = False
+        self._cancel = Event()
 
     def request_cancel(self):
-        # Lido na thread do trabalho a cada evento de progresso (o próximo ponto seguro).
-        self._cancel = True
+        self._cancel.set()
 
     def _on_progress(self, event: dict):
-        if self._cancel and not self._raised:
-            self._raised = True
-            raise JobCancelled()
+        checkpoint()
         self._stage = event.get('stage_label', self._stage)
         self.progress.emit(dict(event))
+        if event.get("percent") != 100:
+            checkpoint()
 
     @Slot()
     def run(self):
         try:
             from pipeline import run_job  # heavy imports happen off the GUI thread
             j = self.job
-            result = run_job(j['file'], j['out_dir'], j['api_key'], j['model'], self._on_progress,
-                             lambda path: self.job_created.emit(str(path)), review=j['review'],
-                             provider=j.get('provider', 'gemini'), provider_model=j.get('provider_model') or None,
-                             audio_mode=j.get('audio_mode', 'auto'))
+            with cancellation_scope(self._cancel):
+                result = run_job(j['file'], j['out_dir'], j['api_key'], j['model'], self._on_progress,
+                                 lambda path: self.job_created.emit(str(path)), review=j['review'],
+                                 provider=j.get('provider', 'gemini'), provider_model=j.get('provider_model') or None,
+                                 audio_mode=j.get('audio_mode', 'auto'))
             self.done.emit(str(result))
         except JobCancelled:
             self.cancelled.emit()
         except Exception as exc:
-            if self._raised:   # erro causado pela interrupção, não um defeito
+            if self._cancel.is_set():   # erro causado pela interrupção, não um defeito
                 self.cancelled.emit()
                 return
             self.failed.emit(self._stage, str(exc))
@@ -158,6 +158,7 @@ class Controller(QObject):
         self.release = None
         self.update_thread = self.update_worker = self.update_dialog = None
         self._manual_check = False
+        win.wait_for_workers = lambda: self.thread is not None or self.update_thread is not None
         win.sidebar.set_version(VERSION)
         win.sidebar.update_check_requested.connect(self.check_updates)
         win.sidebar.update_requested.connect(self.show_update)
@@ -192,8 +193,11 @@ class Controller(QObject):
     @Slot(str)
     def delete_demand(self, folder: str):
         try:
-            recycle.to_recycle_bin(folder)
-        except OSError as exc:
+            if self.win.busy:
+                return
+            recycle.to_recycle_bin(folder, self.win.out_picker.path(), self.win.confirmed_folder)
+        except (OSError, RuntimeError) as exc:
+            self.win.show_new()
             self.win.set_status('error', str(exc))
             return
         self.win.demand_deleted(folder)
@@ -240,6 +244,7 @@ class Controller(QObject):
         self.worker.deleteLater()
         self.thread.deleteLater()
         self.thread = self.worker = None
+        self.win.resume_close()
 
     @Slot(str)
     def on_done(self, folder: str):
@@ -276,10 +281,11 @@ class Controller(QObject):
             self.update_worker.deleteLater()
             self.update_thread.deleteLater()
         self.update_thread = self.update_worker = None
+        self.win.resume_close()
 
     @Slot()
     def check_updates(self, manual: bool = True):
-        if self.update_thread is not None:
+        if self.update_thread is not None or self.update_dialog is not None or self.win.close_pending:
             return
         self._manual_check = manual
         self.win.sidebar.set_checking(True)
@@ -293,6 +299,8 @@ class Controller(QObject):
         self._update_cleanup()
         updater.save_state(ultima_verificacao=time.time())
         self.win.sidebar.set_checking(False)
+        if self.win.close_pending:
+            return
         if updater.newer(release, VERSION):
             self.release = release
             self.win.sidebar.set_update_available(release.label)
@@ -306,7 +314,7 @@ class Controller(QObject):
 
     @Slot()
     def show_update(self):
-        if self.release is None or self.update_dialog is not None:
+        if self.update_thread is not None or self.release is None or self.update_dialog is not None:
             return
         if self.win.busy:
             self.win.set_status('warn', 'Termine a transcrição antes de atualizar a Dorinha.')
@@ -330,9 +338,13 @@ class Controller(QObject):
 
     @Slot()
     def start_update_download(self):
-        if self.update_thread is not None or self.release is None:
+        if self.update_thread is not None or self.release is None or self.win.busy:
+            if self.update_dialog:
+                self.update_dialog.set_error('Aguarde a operação em andamento e tente de novo.')
             return
         self._run_update(UpdateWorker('download', self.release))
+        if self.update_dialog:
+            self.update_dialog.set_downloading()
 
     @Slot(float)
     def on_update_progress(self, fraction: float):
@@ -417,10 +429,11 @@ def main():
     if updater.check_due():
         QTimer.singleShot(3000, controller.check_updates_quietly)
     code = app.exec()
-    if controller.thread is not None:
-        # Fechou durante uma transcrição (já confirmado): espera um pouco o ponto seguro e sai.
-        controller.thread.wait(5000)
-        os._exit(code)
+    # The normal close path keeps processing Qt signals until both workers finish.
+    for thread in (controller.thread, controller.update_thread):
+        if thread is not None:
+            thread.quit()
+            thread.wait()
     sys.exit(code)
 
 

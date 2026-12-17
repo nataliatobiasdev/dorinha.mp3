@@ -78,6 +78,9 @@ class UpdateDialog(QDialog):
         self._working = False
 
     def _start(self):
+        self.update_requested.emit()
+
+    def set_downloading(self):
         self._working = True
         self.mascot.setMood("listening")
         self.status.setStyleSheet("")
@@ -87,7 +90,6 @@ class UpdateDialog(QDialog):
         self.status.setText("Baixando o instalador…")
         self.bar.setValue(0)
         self.bar.show()
-        self.update_requested.emit()
 
     def set_progress(self, fraction: float):
         self.bar.setValue(int(max(0.0, min(1.0, fraction)) * 1000))

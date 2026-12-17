@@ -1,7 +1,9 @@
 """Eventos de progresso independentes da interface gráfica."""
 import json
 import time
+from contextlib import contextmanager
 from pathlib import Path
+from job_control import save_text
 
 STEPS = (
     ('extract', 'Extração do áudio'),
@@ -45,9 +47,9 @@ class ProgressTracker:
             return
         data = {'status': status, 'duracao_total_segundos': round(max(0, now - self.started), 3),
                 'etapas_segundos': {k: round(v, 3) for k, v in self.stage_seconds.items()},
-                'detalhes': self.metadata}
+                'estados': dict(self.states), 'detalhes': self.metadata}
         try:
-            self.timing_path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding='utf-8')
+            save_text(self.timing_path, json.dumps(data, ensure_ascii=False, indent=2))
         except OSError:
             pass  # Métricas opcionais nunca interrompem o trabalho do usuário.
 
@@ -67,6 +69,7 @@ class ProgressTracker:
             if self.states[self.current] == 'em_andamento':
                 self.states[self.current] = 'concluido'
             self.current, self.stage_started = stage, now
+            self.states[stage] = status
             self._save_timing('em_andamento', now)
         self.states[stage] = status
         total_weight = sum(self.weights.values()) or 1
@@ -88,17 +91,32 @@ class ProgressTracker:
     def skip(self, stage, message):
         self.emit(stage, message, status='pulado')
 
+    @contextmanager
+    def measure_document(self):
+        start = self.clock()
+        try:
+            yield
+        finally:
+            elapsed = max(0, self.clock() - start)
+            self.stage_seconds['document'] = self.stage_seconds.get('document', 0) + elapsed
+            self.stage_started += elapsed
+
+    def record_decode(self):
+        now = self.clock()
+        self._record_stage(now)
+        self.stage_started = now
+
     def begin_measurement(self):
         # Separa o tempo de carregamento do modelo do tempo da transcrição nos logs.
         now = self.clock()
-        self._record_stage(now)
+        self.stage_seconds['model'] = self.stage_seconds.get('model', 0) + max(0, now - self.stage_started)
         self.stage_started = now
 
     def finish(self, message):
         now = self.clock()
         self._record_stage(now)
-        self._save_timing('concluido', now)
         self.states['document'] = 'concluido'
+        self._save_timing('concluido', now)
         self.last_percent = 100.0
         self.callback({'stage': 'document', 'step_index': 7, 'total_steps': 7,
                        'stage_label': 'Documento final', 'detail_message': message,
@@ -109,6 +127,9 @@ class ProgressTracker:
         """timing_status: 'falhou' (erro) ou 'interrompido' (a pessoa pediu para parar)."""
         now = self.clock()
         self._record_stage(now)
+        self.states[self.current] = timing_status
         self._save_timing(timing_status, now)
+        if timing_status == 'interrompido':
+            return
         self.emit(self.current, 'Não foi possível concluir esta etapa. Confira os arquivos já salvos.', status='falhou')
 

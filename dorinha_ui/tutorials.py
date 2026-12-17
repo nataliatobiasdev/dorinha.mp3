@@ -35,7 +35,7 @@ Os números variam por modelo e mudam com o tempo. Veja os seus em
 e a transcrição local continua salva.</li>
 </ul>
 <h3>Privacidade</h3>
-<p>Só o <b>texto</b> é enviado, nunca o áudio. No plano gratuito, o Google pode usar o conteúdo enviado para
+<p>A revisão envia o texto e indicadores de qualidade. O áudio fica no computador. No plano gratuito, o Google pode usar o conteúdo enviado para
 melhorar os produtos dele. Para palestras confidenciais, deixe a revisão desligada: a transcrição e o texto corrido são feitos no computador.</p>
 """
 
@@ -58,7 +58,7 @@ DEEPSEEK = """
 <li>Cole no campo <b>Chave da API</b> e clique em <b>Salvar</b>.</li>
 </ol>
 <h3>Privacidade</h3>
-<p>Só o texto é enviado, nunca o áudio. Os servidores do DeepSeek ficam fora do Brasil. Leia a política de
+<p>A revisão envia o texto e indicadores de qualidade. O áudio fica no computador. Os servidores do DeepSeek ficam fora do Brasil. Leia a política de
 privacidade da empresa antes de enviar conteúdo sensível.</p>
 """
 

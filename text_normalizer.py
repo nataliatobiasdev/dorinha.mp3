@@ -2,13 +2,13 @@
 
 Não troca palavras nem reescreve frases: junta os segmentos em texto corrido, abre
 parágrafos em pausas longas, corrige espaços e maiúsculas, remove gaguejos de uma
-palavra repetida e descarta frases que o Whisper costuma inventar em silêncio.
+palavra repetida e sinaliza frases que o Whisper costuma inventar em silêncio.
 """
 import re
 
 # Frases que o Whisper produz em trechos sem fala (vêm de legendas do treino).
 HALLUCINATIONS = re.compile(
-    r'(amara\.org|legendas? pela comunidade|legendado por|inscreva-se no canal|'
+    r'(amara\.org|legendas? pela comunidade(?: amara\.org)?|legendado por|inscreva-se no canal|'
     r'obrigad[oa] por assistir|deixe seu like|ative o sininho|transcrição de uma palestra em português)',
     re.IGNORECASE)
 
@@ -19,12 +19,9 @@ MAX_PARAGRAPH = 1200       # caracteres: depois disso, quebra no próximo fim de
 
 
 def is_hallucination(segment):
-    text = segment.get('texto', '').strip()
-    if not text:
-        return True
-    # Só descarta quando o trecho inteiro é a frase típica: nunca corta fala real ao redor.
-    match = HALLUCINATIONS.search(text)
-    return bool(match) and len(text) <= len(match.group(0)) + 40
+    """Flag an isolated stock phrase for review. It may be genuine speech."""
+    text = segment.get('texto', '').strip().rstrip('.!?,… ').strip()
+    return bool(HALLUCINATIONS.fullmatch(text))
 
 
 def join_segments(segments, max_chars=MAX_PARAGRAPH, with_times=False):
@@ -33,21 +30,22 @@ def join_segments(segments, max_chars=MAX_PARAGRAPH, with_times=False):
     with_times=True devolve pares (segundo de início, texto) para a versão com marcações.
     """
     paragraphs, current, previous_end, first = [], [], None, None
+    size = 0
     for segment in segments:
-        if is_hallucination(segment):
+        if not segment.get('texto', '').strip():
             continue
         text = segment['texto'].strip()
         start = segment.get('inicio')
         if current:
             gap = (start - previous_end) if start is not None and previous_end is not None else 0
             ended = current[-1].endswith(SENTENCE_END)
-            size = sum(len(x) + 1 for x in current)
             if gap >= PAUSE_FORCE or (ended and (gap >= PAUSE_PARAGRAPH or size >= max_chars)):
                 paragraphs.append((first, ' '.join(current)))
                 current = []
         if not current:
-            first = start
+            first, size = start, 0
         current.append(text)
+        size += len(text) + 1
         previous_end = segment.get('fim', previous_end)
     if current:
         paragraphs.append((first, ' '.join(current)))
@@ -106,4 +104,8 @@ def timestamped_paragraphs(segments, max_chars=450):
 
 
 def timestamped_text(segments):
-    return '\n\n'.join(f'[{format_timestamp(start)}] {text}' for start, text in timestamped_paragraphs(segments))
+    return format_blocks(timestamped_paragraphs(segments))
+
+
+def format_blocks(blocks):
+    return '\n\n'.join(f'[{format_timestamp(start)}] {text}' for start, text in blocks)

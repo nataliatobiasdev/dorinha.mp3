@@ -66,7 +66,8 @@ class ProgressTest(unittest.TestCase):
             self.assertEqual(data['status'], 'concluido')
             self.assertEqual(data['etapas_segundos']['extract'], 4)
             self.assertEqual(data['etapas_segundos']['analyze'], 3)
-            self.assertEqual(data['etapas_segundos']['transcribe'], 13)
+            self.assertEqual(data['etapas_segundos']['transcribe'], 10)
+            self.assertEqual(data['etapas_segundos']['model'], 3)
             self.assertEqual(data['duracao_total_segundos'], 22)
 
 

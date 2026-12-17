@@ -15,7 +15,6 @@ except ImportError:
     sys.modules['requests'] = types.ModuleType('requests')
 import quality_gate
 import text_normalizer
-import text_normalizer
 
 
 FFMPEG = __import__('imageio_ffmpeg').get_ffmpeg_exe()
@@ -136,7 +135,10 @@ class ProbeTest(unittest.TestCase):
             def __init__(self, scores):
                 self.scores = scores
             def transcribe(self, path, **kwargs):
-                key = next(k for k in self.scores if Path(path).name.startswith(k))
+                with wave.open(str(path)) as wav:
+                    if not wav.getnframes():
+                        raise AssertionError('Amostra vazia')
+                key = next((k for k in self.scores if Path(path).name.startswith(k)), 'sem_tratamento')
                 seg = types.SimpleNamespace(start=0, end=10, avg_logprob=self.scores[key], text='ok')
                 return iter([seg]), types.SimpleNamespace(duration_after_vad=10)
 
@@ -193,7 +195,7 @@ class GateTest(unittest.TestCase):
 
     def test_local_suspicion_downgrades_approval(self):
         result = {'status': 'APROVADA', 'score_coesao': 9, 'diagnostico_ia': 'Coeso.',
-                  'alerta_documento': None, 'texto_normalizado': 'Texto.'}
+                  'alerta_documento': None, 'texto_normalizado': 'Não não não não.'}
         flags = quality_gate.local_flags('não não não não', [{'avg_logprob': -1.5}])
         self.assertEqual(len(flags['avisos']), 2)
         with patch.object(quality_gate.requests, 'Session', return_value=self.session(self.response(result)), create=True):
@@ -254,7 +256,7 @@ class ProviderTest(unittest.TestCase):
         session = self.session(self.reply(429, text='quota per minute', headers={'Retry-After': '2'}), self.gemini_ok())
         events = []
         with patch.object(quality_gate.requests, 'Session', return_value=session, create=True), \
-             patch.object(quality_gate.time, 'sleep') as sleep:
+             patch.object(quality_gate, 'pause') as sleep:
             quality_gate.normalize('Texto.', 'k', events.append, {})
         sleep.assert_called_once_with(2.0)
         self.assertTrue(any('pausa' in e['action'] for e in events))
@@ -276,7 +278,7 @@ class ProviderTest(unittest.TestCase):
             quality_gate.normalize(text, 'k', lambda _: None, {})
         self.assertGreater(session.post.call_count, 1)
         last = json.loads(session.post.call_args.kwargs['json']['contents'][0]['parts'][0]['text'])
-        self.assertEqual(last['contexto_anterior'], 'Texto revisado.')
+        self.assertEqual(last['contexto_anterior'], text.split('\n\n')[0].strip()[-400:])
 
     def test_chunks_keep_paragraphs_whole(self):
         text = '\n\n'.join(['a' * 40] * 5)
@@ -300,7 +302,7 @@ class LocalTextTest(unittest.TestCase):
                 {'inicio': 9.5, 'fim': 11, 'texto': 'a escola precisa mudar'}]
         out = text_normalizer.normalize_segments(segs)
         self.assertEqual(out, 'Então a gente vai ver hoje é sobre educação, não, não é só isso.\n\n'
-                              'Segundo ponto a escola precisa mudar.')
+                              'Segundo ponto Legendas pela comunidade Amara.org a escola precisa mudar.')
 
     def test_long_pause_breaks_even_without_period(self):
         segs = [{'inicio': 0, 'fim': 1, 'texto': 'primeira ideia'}, {'inicio': 6, 'fim': 7, 'texto': 'outra ideia'}]
@@ -360,9 +362,10 @@ class ReviewParsingTest(unittest.TestCase):
             result = self.q.normalize('Um texto.', 'k', lambda e: None, {}, provider='gemini')
         self.assertEqual(result['texto_normalizado'], 'Texto revisado.')
 
-    def test_gives_up_after_retries_with_reply_in_cause(self):
+    def test_gives_up_after_retries_without_exposing_private_text(self):
         with patch.object(self.q, '_ask', return_value=('não é json', True)) as ask:
             with self.assertRaises(ValueError) as caught:
                 self.q.normalize('Um texto.', 'k', lambda e: None, {}, provider='gemini')
         self.assertEqual(ask.call_count, self.q.INVALID_RETRIES + 1)
-        self.assertIn('não é json', str(caught.exception.__cause__))
+        self.assertIsNone(caught.exception.__cause__)
+        self.assertNotIn('não é json', str(caught.exception))
