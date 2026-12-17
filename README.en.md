@@ -81,7 +81,24 @@ Every transcript produces `transcricao.txt` and `transcricao.docx` as **flowing 
 
 ## Timestamped version
 
-Each demand also has `transcricao_com_tempos.docx` and `transcricao_com_tempos.txt`: short blocks, each starting with the moment in the audio, such as `[12:34]` or `[1:02:15]`, so you can find a passage to check quickly.
+Each demand also has `transcricao_com_tempos.txt`, and the same version is at the end of `transcricao.docx`: short blocks, each starting with the moment in the audio, such as `[12:34]` or `[1:02:15]`, so you can find a passage to check quickly.
+
+## What's in the demand folder
+
+| File | What it is |
+|---|---|
+| `transcricao.docx` | The single Word document: alerts, audio quality, AI-revised text (when reviewed), flowing text and the timestamped version |
+| `transcricao.txt` | Flowing text in paragraphs, normalized on your computer |
+| `transcricao_com_tempos.txt` | Transcript in blocks with `[mm:ss]` timestamps |
+| `transcricao_original.txt` | Raw Whisper output, one segment per line |
+| `texto_normalizado.txt` | AI-revised text. Only when the review doesn't reject the text. |
+| `audio_original.wav` | Audio extracted from the video |
+| `audio_melhorado.wav` | Treated audio. Only when a treatment was applied; otherwise the extracted audio is transcribed. |
+| `amostras/` | Clips of up to 15 s from five points in the recording |
+| `diagnostico_audio.json`, `segmentos.jsonl`, `confianca_transcricao.json`, `avaliacao_qualidade.json`, `tempos_processamento.json` | Technical details |
+| `demanda.json` | Demand summary. Stores the video path but doesn't copy the video. |
+
+Demands made before version 0.3.2 may also have `transcricao_e_avaliacao.docx` and `transcricao_com_tempos.docx`. That content is now all in `transcricao.docx`.
 
 ## Audio treatment
 

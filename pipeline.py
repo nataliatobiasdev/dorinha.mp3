@@ -36,24 +36,12 @@ def _audio_section(doc, diagnostic):
                           + '; '.join(f"{c['nome']}: nota {c['nota']:.2f}" for c in probe['candidatos']) + '.')
 
 
-def save_timestamped_document(path, video, blocks, diagnostic):
-    doc = Document()
-    doc.add_heading('Transcrição com marcações de tempo', 0)
-    doc.add_paragraph('Arquivo: ' + Path(video).name)
-    doc.add_paragraph('Cada bloco começa com o instante do áudio (minutos:segundos) para facilitar a conferência.')
-    _audio_section(doc, diagnostic)
-    doc.add_heading('Transcrição', level=1)
-    for start, text in blocks:
-        paragraph = doc.add_paragraph()
-        paragraph.add_run(f'[{text_normalizer.format_timestamp(start)}] ').bold = True
-        paragraph.add_run(text)
-    doc.save(path)
-
-
-def save_document(path, video, text, confidence, diagnostic, assessment=None):
+def save_document(path, video, text, blocks, confidence, diagnostic, assessment=None):
+    """Documento único: alertas, qualidade do áudio, texto revisado (se houver), texto corrido e versão com tempos."""
     doc = Document()
     doc.add_heading('Transcrição da palestra', 0)
     doc.add_paragraph('Arquivo: ' + Path(video).name)
+    revised = bool(assessment and assessment.get('origem') != 'local')
     if assessment:
         doc.add_paragraph('Avaliação de coesão: ' + assessment['status'])
         if assessment['status'] == 'REPROVADA':
@@ -72,14 +60,12 @@ def save_document(path, video, text, confidence, diagnostic, assessment=None):
         doc.add_paragraph('As amostras de áudio divergem ou foram inconclusivas. Confira a gravação e o diagnóstico antes de confiar no texto.')
     if diagnostic.get('analise_amostras', {}).get('janelas_se_sobrepoem'):
         doc.add_paragraph('A gravação é curta: as amostras se sobrepõem e não são independentes.')
+    sections = (['Texto revisado pela IA'] if revised else []) + ['Transcrição', 'Transcrição com marcações de tempo']
+    doc.add_paragraph('Neste documento: ' + '; '.join(sections) + '.')
     _audio_section(doc, diagnostic)
-    doc.add_heading('Transcrição', level=1)
-    for paragraph in text.split('\n\n'):
-        if paragraph.strip():
-            doc.add_paragraph(paragraph.strip())
-    if assessment and assessment.get('origem') != 'local':
+    if revised:
         doc.add_page_break()
-        doc.add_heading('Texto normalizado', level=1)
+        doc.add_heading('Texto revisado pela IA', level=1)
         if assessment['status'] == 'REPROVADA':
             doc.add_paragraph('A IA considerou o texto comprometido. Use esta versão só depois de conferir o áudio.')
         if assessment.get('trechos_atencao'):
@@ -90,6 +76,18 @@ def save_document(path, video, text, confidence, diagnostic, assessment=None):
         for paragraph in assessment['texto_normalizado'].splitlines():
             if paragraph.strip():
                 doc.add_paragraph(paragraph)
+    doc.add_page_break()
+    doc.add_heading('Transcrição' + (' (sem revisão da IA)' if revised else ''), level=1)
+    for paragraph in text.split('\n\n'):
+        if paragraph.strip():
+            doc.add_paragraph(paragraph.strip())
+    doc.add_page_break()
+    doc.add_heading('Transcrição com marcações de tempo', level=1)
+    doc.add_paragraph('Cada bloco começa com o instante do áudio (minutos:segundos) para facilitar a conferência.')
+    for start, block in blocks:
+        paragraph = doc.add_paragraph()
+        paragraph.add_run(f'[{text_normalizer.format_timestamp(start)}] ').bold = True
+        paragraph.add_run(block)
     doc.save(path)
 
 
@@ -149,7 +147,8 @@ def _run_job(video, folder, key, model, tracker, job_created, review, provider='
     tracker.configure(cleanup=plan['cleanup'], volume=plan['volume'])
     def treatment_event(data):
         tracker.emit(data['stage'], data['action'], fraction=data.get('fraction'), status=data.get('status', 'em_andamento'))
-    adaptive_audio.process(original, audio, diagnostic, ffmpeg, treatment_event, plan=plan)
+    # Sem tratamento, transcreve o próprio áudio extraído: não grava uma cópia idêntica.
+    audio = adaptive_audio.process(original, audio, diagnostic, ffmpeg, treatment_event, plan=plan)
     adaptive_audio.write_json(job / 'diagnostico_audio.json', diagnostic)
     tracker.emit('transcribe', 'Preparando o reconhecimento de fala. No primeiro uso, pode ser necessário baixar arquivos.')
     whisper, device, reused = model_runtime.get_model(model, WhisperModel)
@@ -212,11 +211,10 @@ def _run_job(video, folder, key, model, tracker, job_created, review, provider='
     (job / 'transcricao.txt').write_text(flowing, encoding='utf-8')
     blocks = text_normalizer.timestamped_paragraphs(segment_data)
     (job / 'transcricao_com_tempos.txt').write_text(text_normalizer.timestamped_text(segment_data), encoding='utf-8')
-    save_timestamped_document(job / 'transcricao_com_tempos.docx', video, blocks, diagnostic)
     adaptive_audio.write_json(job / 'confianca_transcricao.json', confidence)
     # Documento bruto é preservado inclusive se a chamada de IA falhar.
     try:
-        save_document(job / 'transcricao.docx', video, flowing, confidence, diagnostic)
+        save_document(job / 'transcricao.docx', video, flowing, blocks, confidence, diagnostic)
     except Exception:
         tracker.emit('document', 'Preparando o documento da transcrição.')
         raise
@@ -242,7 +240,8 @@ def _run_job(video, folder, key, model, tracker, job_created, review, provider='
         if assessment.get('origem') != 'local':
             (job / 'texto_normalizado.txt').write_text(assessment['texto_normalizado'], encoding='utf-8')
         tracker.emit('document', 'Preparando o documento final.')
-        save_document(job / 'transcricao_e_avaliacao.docx', video, flowing, confidence, diagnostic, assessment)
+        # O mesmo documento, agora com a revisão. Se a revisão falhar, fica a versão sem ela.
+        save_document(job / 'transcricao.docx', video, flowing, blocks, confidence, diagnostic, assessment)
     else:
         tracker.skip('review', 'Revisão com IA desativada; etapa pulada.')
         tracker.emit('document', 'Preparando o documento final.')

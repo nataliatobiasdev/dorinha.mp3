@@ -454,7 +454,10 @@ def _reduce_noise(source, target, strength, diagnostic, progress):
 
 
 def process(source, output, diagnostic, ffmpeg, progress, plan=None):
-    """Aplica o plano: filtros de limpeza → redução de ruído → nível. Mantém o original intacto."""
+    """Aplica o plano: filtros de limpeza → redução de ruído → nível. Mantém o original intacto.
+
+    Devolve o caminho do áudio a transcrever: o próprio original quando nada foi aplicado.
+    """
     plan = plan if plan is not None else treatment_plan(diagnostic)
     output = Path(output)
     temps = [output.with_name('audio_etapa1_temporario.wav'), output.with_name('audio_etapa2_temporario.wav')]
@@ -479,7 +482,9 @@ def process(source, output, diagnostic, ffmpeg, progress, plan=None):
             _ffmpeg_filter(ffmpeg, current, output, levels)
         else:
             progress({'stage': 'volume', 'action': 'Ajuste de volume não necessário; etapa pulada.', 'status': 'pulado'})
-            if current != output:
+            if current == Path(source):
+                output = current          # nada aplicado: o áudio extraído serve como está
+            else:
                 shutil.copyfile(current, output)
         diagnostic['tratamentos'].extend(plan.get('passos') if (filters or noise or levels) else [])
         if not diagnostic['tratamentos']:
@@ -499,6 +504,7 @@ def process(source, output, diagnostic, ffmpeg, progress, plan=None):
                     temp.unlink()
                 except OSError:
                     diagnostic['limitacoes'].append('Não foi possível remover um arquivo temporário de áudio.')
+    return output   # caminho do áudio a transcrever
 
 
 def write_json(path, data):

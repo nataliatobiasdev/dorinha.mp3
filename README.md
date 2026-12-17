@@ -81,7 +81,7 @@ Toda transcrição gera `transcricao.txt` e `transcricao.docx` em **texto corrid
 
 ## Versão com marcações de tempo
 
-Além do texto corrido, cada demanda tem `transcricao_com_tempos.docx` e `transcricao_com_tempos.txt`: blocos curtos, cada um começando com o instante do áudio, como `[12:34]` ou `[1:02:15]`, para achar rápido o trecho a conferir.
+Além do texto corrido, cada demanda tem `transcricao_com_tempos.txt`, e a mesma versão aparece no final do `transcricao.docx`: blocos curtos, cada um começando com o instante do áudio, como `[12:34]` ou `[1:02:15]`, para achar rápido o trecho a conferir.
 
 ## Tratamento do áudio
 
@@ -145,17 +145,20 @@ O custo é baixo: uma palestra de uma hora costuma custar alguns centavos de dó
 
 | Arquivo | O que é |
 |---|---|
-| `transcricao.docx` / `transcricao_e_avaliacao.docx` | Documento Word, sem ou com a revisão |
+| `transcricao.docx` | O documento Word, um só: alertas, qualidade do áudio, texto revisado pela IA (quando houver revisão), texto corrido e a versão com marcações de tempo |
 | `transcricao.txt` | Texto corrido, em parágrafos, normalizado no computador |
-| `transcricao_com_tempos.docx` / `.txt` | Transcrição em blocos com marcações de tempo `[mm:ss]` |
+| `transcricao_com_tempos.txt` | Transcrição em blocos com marcações de tempo `[mm:ss]` |
 | `transcricao_original.txt` | Texto bruto do Whisper, um trecho por linha |
 | `texto_normalizado.txt` | Texto revisado. Só existe quando a revisão não reprova o texto. |
-| `audio_original.wav` / `audio_melhorado.wav` | Áudio extraído e áudio tratado |
+| `audio_original.wav` | Áudio extraído do vídeo |
+| `audio_melhorado.wav` | Áudio tratado. Só existe quando algum tratamento foi aplicado; sem tratamento, a transcrição usa o áudio extraído. |
 | `amostras/` | Trechos de até 15 s em cinco pontos da gravação |
 | `diagnostico_audio.json`, `segmentos.jsonl`, `confianca_transcricao.json`, `avaliacao_qualidade.json`, `tempos_processamento.json` | Detalhes técnicos |
 | `demanda.json` | Resumo da demanda. Guarda o caminho do vídeo, mas não copia o vídeo. |
 
 Os arquivos WAV não são comprimidos e podem ficar grandes. Se você não precisar deles, pode apagá-los depois.
+
+Demandas feitas antes da versão 0.3.2 podem ter também `transcricao_e_avaliacao.docx` e `transcricao_com_tempos.docx`. Agora esse conteúdo está todo no `transcricao.docx`.
 
 ## Dicas e limites
 
