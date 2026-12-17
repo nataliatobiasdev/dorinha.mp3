@@ -98,10 +98,11 @@ def run_job(video, folder, key, model, progress, job_created=None, review=True, 
         tracker.weights['analyze'] = 22   # o teste transcreve trechos com cada tratamento
     try:
         return _run_job(video, folder, key, model, tracker, job_created, review, provider, provider_model, audio_mode)
-    except Exception:
-        tracker.fail()
+    except Exception as exc:
+        cancelled = type(exc).__name__ == 'JobCancelled'   # interrupção pedida pela pessoa, não é erro
+        tracker.fail('interrompido' if cancelled else 'falhou')
         job = getattr(tracker, 'job_folder', None)
-        if job is not None:
+        if job is not None and not cancelled:
             import traceback
             try:  # registra o erro na pasta da demanda para facilitar o diagnóstico
                 (Path(job) / 'erro.txt').write_text(traceback.format_exc(), encoding='utf-8')

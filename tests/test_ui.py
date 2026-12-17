@@ -130,17 +130,30 @@ class WindowTest(unittest.TestCase):
         self.assertFalse(w.busy)
         self.assertEqual(w.status.kind, 'warn')
 
+    def test_form_fits_without_scroll(self):
+        # Notebook com zoom de 125%: área útil de 1536 x 816; a janela abre com até 768 de altura.
+        w = self.win
+        w.resize(1180, 768)
+        w.show_new()
+        w.show()
+        for _ in range(3):
+            QApplication.processEvents()
+        scroll = w.pages.widget(w.PAGE_NEW)
+        self.assertLessEqual(scroll.widget().minimumSizeHint().height(), scroll.viewport().height())
+        self.assertFalse(scroll.verticalScrollBar().isVisible())
+
     def test_progress_events(self):
         w = self.win
         w.begin({'file': str(self.video), 'model': 'medium', 'review': False})
         self.assertEqual(w.pages.currentIndex(), w.PAGE_PROGRESS)
         w.apply_event({'stage': 'transcribe', 'step_index': 5, 'total_steps': 7, 'stage_label': 'Transcrição',
-                       'detail_message': 'Transcrevendo.', 'percent': 40, 'eta_seconds': 120, 'elapsed_seconds': 10,
+                       'detail_message': 'Transcrevendo.', 'percent': 40, 'elapsed_seconds': 10,
                        'status': 'em_andamento', 'step_statuses': {'review': 'pulado', 'transcribe': 'em_andamento'}})
         self.assertEqual(w.progress.bar.value(), 400)
         self.assertIn('ETAPA 5 DE 7', w.progress.kicker.text())
         self.assertEqual(w.progress.rows['review'].chip.text(), 'Pulada')
-        self.assertIn('restantes', w.progress.clock.text())
+        self.assertTrue(w.progress.clock.text().startswith('Decorrido'))
+        self.assertNotIn('restante', w.progress.clock.text())
 
     def test_finish_and_fail(self):
         w = self.win
@@ -171,7 +184,7 @@ class ControllerTest(unittest.TestCase):
                 job = make_demand(folder, 'palestra_ok', review=review)
                 job_created(job)
                 progress({'stage': 'extract', 'step_index': 1, 'total_steps': 7, 'stage_label': 'Extração do áudio',
-                          'detail_message': 'Extraindo.', 'percent': 3, 'eta_seconds': None, 'elapsed_seconds': 0,
+                          'detail_message': 'Extraindo.', 'percent': 3, 'elapsed_seconds': 0,
                           'status': 'em_andamento', 'step_statuses': {}})
                 return job
 
@@ -199,7 +212,7 @@ class ControllerTest(unittest.TestCase):
                 job_created(job)
                 for _ in range(500):
                     progress({'stage': 'transcribe', 'step_index': 5, 'total_steps': 7, 'stage_label': 'Transcrição',
-                              'detail_message': '.', 'percent': 50, 'eta_seconds': None, 'elapsed_seconds': 0,
+                              'detail_message': '.', 'percent': 50, 'elapsed_seconds': 0,
                               'status': 'em_andamento', 'step_statuses': {}})
                     time.sleep(0.01)
                 raise AssertionError('não interrompeu')

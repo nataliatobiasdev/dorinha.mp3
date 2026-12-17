@@ -14,7 +14,7 @@ from .. import metrics as M
 from .. import tokens as T
 from ..theme import asset, font, qcolor, reduced_motion
 from .feedback import chip
-from .playground import PlayfulDorinha
+from .thinking import ResultDorinha
 from .surfaces import GlassCard
 
 INK, MUTED = T.COLORS["ink"], T.COLORS["muted"]
@@ -407,7 +407,7 @@ class Dashboard(QWidget):
         row = QHBoxLayout(card)
         row.setContentsMargins(16, 12, 22, 12)
         row.setSpacing(16)
-        self.dorinha = PlayfulDorinha(150)
+        self.dorinha = ResultDorinha(success=True, width=120)   # carinha feliz
         row.addWidget(self.dorinha, 0, Qt.AlignVCenter)
         col = QVBoxLayout()
         col.setSpacing(6)
@@ -569,6 +569,37 @@ class Dashboard(QWidget):
         if len(m.attention) > 3:
             lay.addWidget(_label(f"E mais {len(m.attention) - 3} no documento, na seção “Trechos para conferir com o áudio”."))
         return card
+
+
+class ErrorSummary(GlassCard):
+    """Resumo de uma demanda que terminou com erro: Dorinha triste com caveira e o motivo."""
+
+    def __init__(self, m: M.Metrics, parent=None):
+        super().__init__(parent, radius=T.RADIUS["inner"], shadow=False)
+        row = QHBoxLayout(self)
+        row.setContentsMargins(16, 12, 22, 12)
+        row.setSpacing(16)
+        self.dorinha = ResultDorinha(success=False, width=120)
+        row.addWidget(self.dorinha, 0, Qt.AlignVCenter)
+        col = QVBoxLayout()
+        col.setSpacing(6)
+        kicker = _label("MISSÃO NÃO CONCLUÍDA", "caption", wrap=False)
+        kicker.setStyleSheet(f"color: {T.COLORS['danger_fg']};")
+        col.addWidget(kicker)
+        title = _big("Algo deu errado no caminho", 24)
+        title.setWordWrap(True)
+        col.addWidget(title)
+        if m.error:
+            reason = m.error if len(m.error) <= 220 else m.error[:217] + "…"
+            why = _label(reason)
+            why.setStyleSheet(f"font-size: 14px; color: {T.COLORS['ink_2']};")
+            why.setTextInteractionFlags(Qt.TextSelectableByMouse)
+            col.addWidget(why)
+        hint = _label("Os arquivos já salvos estão acima. O erro completo fica em erro.txt, nos detalhes técnicos. "
+                      "Você pode tentar de novo em Nova transcrição.")
+        col.addWidget(hint)
+        col.addStretch(1)
+        row.addLayout(col, 1)
 
 
 def _minutes(seconds: float) -> str:

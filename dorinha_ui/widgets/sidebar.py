@@ -25,6 +25,7 @@ PLUS = '<path d="M12 5v14M5 12h14"/>'
 FOLDER = '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'
 TRASH = '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>'
 DOT = '<circle cx="12" cy="12" r="5" fill="COLOR" stroke="none"/>'
+GIFT = '<path d="M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-1.5-3-5-3-5-1s3 1 5 1c2 0 5 1 5-1s-3.5-2-5 1"/>'
 
 
 class Sidebar(GlassCard):
@@ -32,22 +33,24 @@ class Sidebar(GlassCard):
     demand_selected = Signal(str)
     open_other_requested = Signal()
     delete_requested = Signal(str)
+    update_check_requested = Signal()   # "Procurar atualização"
+    update_requested = Signal()         # "Atualizar para X"
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setFixedWidth(248)
+        self.setFixedWidth(T.SIZE["sidebar_w"])
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(16, 20, 16, 16)
+        lay.setContentsMargins(14, 18, 14, 14)
         lay.setSpacing(6)
 
         brand = QHBoxLayout()
         brand.setSpacing(10)
-        brand.addWidget(Mascot(size=48, mood="default"))
+        brand.addWidget(Mascot(size=44, mood="default"))
         name = QLabel("Dorinha")
-        name.setStyleSheet(f"font-family: Fredoka; font-size: 24px; font-weight: 700; color: {T.COLORS['ink']};")
+        name.setStyleSheet(f"font-family: Fredoka; font-size: 23px; font-weight: 700; color: {T.COLORS['ink']};")
         brand.addWidget(name, 1)
         lay.addLayout(brand)
-        lay.addSpacing(14)
+        lay.addSpacing(12)
 
         self.group = QButtonGroup(self)
         self.group.setExclusive(True)
@@ -91,9 +94,53 @@ class Sidebar(GlassCard):
         other.setCursor(Qt.PointingHandCursor)
         other.clicked.connect(self.open_other_requested)
         lay.addWidget(other)
+
+        # Rodapé: versão instalada e atualização.
+        self.update_btn = QPushButton()
+        self.update_btn.setIcon(_svg_icon(GIFT, T.COLORS["white"], 18))
+        self.update_btn.setIconSize(QSize(18, 18))
+        self.update_btn.setCursor(Qt.PointingHandCursor)
+        self.update_btn.setStyleSheet(
+            "QPushButton { border: none; border-radius: 16px; padding: 8px 12px; font-weight: 800; font-size: 13px; color: white; "
+            "background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #C9306B, stop:0.5 #6B46D9, stop:1 #2A6FC4); }"
+            "QPushButton:hover { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #D8457E, stop:0.5 #7C5AE6, stop:1 #3A80D4); }")
+        self.update_btn.clicked.connect(self.update_requested)
+        self.update_btn.hide()
+        lay.addSpacing(4)
+        lay.addWidget(self.update_btn)
+        foot = QHBoxLayout()
+        foot.setContentsMargins(10, 2, 2, 0)
+        self.version = QLabel("")
+        self.version.setProperty("role", "hint")
+        self.version.setStyleSheet("font-size: 12px;")
+        foot.addWidget(self.version, 1)
+        self.check_btn = QPushButton("Procurar atualização")
+        self.check_btn.setCursor(Qt.PointingHandCursor)
+        self.check_btn.setStyleSheet(f"QPushButton {{ border: none; background: transparent; font-size: 12px; font-weight: 700; "
+                                     f"color: {T.COLORS['amethyst']}; padding: 2px 4px; }}"
+                                     f"QPushButton:hover {{ color: {T.COLORS['ink']}; }}"
+                                     f"QPushButton:disabled {{ color: {T.COLORS['muted_2']}; }}")
+        self.check_btn.clicked.connect(self.update_check_requested)
+        foot.addWidget(self.check_btn)
+        lay.addLayout(foot)
         self._recent_buttons: dict[str, QPushButton] = {}
         self._rows: list[QWidget] = []
         self._trash: list[QPushButton] = []
+
+    def set_version(self, version: str):
+        self.version.setText(f"Versão {version}")
+
+    def set_checking(self, on: bool):
+        self.check_btn.setEnabled(not on)
+        self.check_btn.setText("Procurando…" if on else "Procurar atualização")
+
+    def set_update_available(self, version: str | None):
+        """Mostra "Atualizar para X" (ou esconde, com None)."""
+        self.update_btn.setVisible(bool(version))
+        if version:
+            self.update_btn.setText(f"  Atualizar para {version}")
+            self.update_btn.setToolTip(f"A versão {version} da Dorinha está disponível.")
+            self.update_btn.setAccessibleName(f"Atualizar a Dorinha para a versão {version}")
 
     def _on_manage(self, on: bool):
         self.manage.setText("Concluir" if on else "Gerenciar")
@@ -136,7 +183,7 @@ class Sidebar(GlassCard):
         for d in demands:
             stem = Path(d.video_name).stem
             fm = self.fontMetrics()
-            b = QPushButton(fm.elidedText(stem, Qt.ElideRight, 150) + f"\n{d.modified:%d/%m · %H:%M}")
+            b = QPushButton(fm.elidedText(stem, Qt.ElideRight, 140) + f"\n{d.modified:%d/%m · %H:%M}")
             b.setToolTip(f"{d.video_name}\n{d.folder}")
             color = {"success": "success", "info": "sky", "danger": "danger"}.get(QUALITY[d.quality][0], "lavender") if d.quality else "lavender"
             b.setIcon(_svg_icon(DOT, T.COLORS[color], 14))

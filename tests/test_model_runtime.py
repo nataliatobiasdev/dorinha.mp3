@@ -160,3 +160,22 @@ class ModelChoiceTest(unittest.TestCase):
 if __name__ == '__main__':
     unittest.main()
 
+
+
+class NoConsoleDownloadTest(unittest.TestCase):
+    """App empacotado sem console: sys.stderr é None e a barra do download não pode quebrar."""
+
+    def test_download_without_console(self):
+        import sys
+        import huggingface_hub
+        from unittest.mock import patch
+        from huggingface_hub.utils import enable_progress_bars, tqdm as hf_tqdm
+        enable_progress_bars()
+        real = sys.stderr
+        try:
+            sys.stderr = None
+            with tempfile.TemporaryDirectory() as tmp, \
+                 patch.object(huggingface_hub, 'snapshot_download', side_effect=lambda *a, **k: hf_tqdm(total=3).close()):
+                model_runtime._download('repo/modelo', Path(tmp) / 'm')
+        finally:
+            sys.stderr = real

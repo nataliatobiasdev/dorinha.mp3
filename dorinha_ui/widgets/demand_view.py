@@ -14,7 +14,7 @@ from ..demand import QUALITY, Demand, DemandFile, human_size
 from ..theme import set_prop
 from .. import metrics
 from .buttons import PrimaryButton, glass_button
-from .dashboard import Dashboard
+from .dashboard import Dashboard, ErrorSummary
 from .feedback import chip
 
 # extension (or "dir") → (icon background token, stroke token, svg body)
@@ -106,6 +106,7 @@ class DemandView(QWidget):
         self.kicker.setProperty("role", "caption")
         self.title = QLabel()
         self.title.setProperty("role", "h1")
+        self.title.setStyleSheet("font-size: 22px;")   # nomes de arquivo longos: menor que o título das outras telas
         self.title.setWordWrap(True)
         self.folder = QLabel()
         self.folder.setProperty("role", "hint")
@@ -201,6 +202,10 @@ class DemandView(QWidget):
         if stats.finished:
             self._section("Resumo da missão")
             self.dashboard = Dashboard(stats)
+            self.body.addWidget(self.dashboard)
+        elif stats.failed:
+            self._section("Resumo da missão")
+            self.dashboard = ErrorSummary(stats)
             self.body.addWidget(self.dashboard)
         if tech:
             self.toggle_tech = QPushButton(f"Detalhes técnicos ({sum(f.exists for f in tech)})")

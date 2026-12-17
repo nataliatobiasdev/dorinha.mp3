@@ -1,5 +1,5 @@
 #define MyAppName "Dorinha"
-#define MyAppVersion "0.3.3"
+#define MyAppVersion "0.4.0"
 [Setup]
 AppId={{4D3F2D06-96C3-4D81-89EC-AB8A668740AA}
 AppName={#MyAppName}
@@ -14,6 +14,13 @@ SolidCompression=yes
 WizardStyle=modern
 SetupIconFile=dorinha_ui\assets\app-icon.ico
 UninstallDisplayIcon={app}\Dorinha.exe
+; Atualização pelo botão: o instalador fecha a Dorinha se ela ainda estiver aberta.
+CloseApplications=force
+RestartApplications=no
+[InstallDelete]
+; Atualização limpa: arquivos internos da versão anterior não se misturam aos novos.
+; Demandas, modelos (%LOCALAPPDATA%\Dorinha) e chaves ficam fora desta pasta.
+Type: filesandordirs; Name: "{app}\_internal"
 [Files]
 Source: "dist\Dorinha\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 [Icons]
@@ -23,4 +30,11 @@ Name: "{autodesktop}\Dorinha"; Filename: "{app}\Dorinha.exe"; Tasks: desktopicon
 Name: "desktopicon"; Description: "Criar atalho na área de trabalho"; Flags: unchecked
 [Run]
 Filename: "{app}\Dorinha.exe"; Description: "Abrir Dorinha"; Flags: nowait postinstall skipifsilent
+; Modo silencioso (atualização pelo botão): abre a Dorinha de novo ao terminar. /NORUN=1 evita (testes).
+Filename: "{app}\Dorinha.exe"; Flags: nowait; Check: ShouldRelaunch
+[Code]
+function ShouldRelaunch: Boolean;
+begin
+  Result := WizardSilent and (ExpandConstant('{param:NORUN|0}') <> '1');
+end;
 

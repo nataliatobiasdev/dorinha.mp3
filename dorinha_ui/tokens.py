@@ -72,8 +72,8 @@ FONT_FILES = [
 
 # name: (family, pixel size, weight)
 TYPE = {
-    "h1":      (FONT_DISPLAY, 28, 700),
-    "h2":      (FONT_DISPLAY, 22, 600),
+    "h1":      (FONT_DISPLAY, 26, 700),
+    "h2":      (FONT_DISPLAY, 21, 600),
     "button":  (FONT_DISPLAY, 17, 600),
     "button_s": (FONT_DISPLAY, 15, 500),
     "segment": (FONT_DISPLAY, 14, 600),
@@ -101,8 +101,12 @@ SIZE = {
     "toggle_w": 52, "toggle_h": 30, "toggle_knob": 24,
     "status_dot": 10,
     "titlebar_icon": 24,
-    "window_min_w": 980, "window_min_h": 720,
-    "window_w": 1180, "window_h": 820,
+    "window_min_w": 960, "window_min_h": 640,
+    "window_w": 1180, "window_h": 780,   # reduzido para caber na área útil da tela (ver MainWindow)
+    "sidebar_w": 236,
+    "page_margin": 16,                   # entre a janela, a barra lateral e o cartão principal
+    "card_pad_x": 32, "card_pad_top": 26, "card_pad_bottom": 22,
+    "form_gap": 16,                      # entre os blocos do formulário
 }
 
 SHADOW = {

@@ -9,6 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal, Slot
+from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow, QMessageBox, QScrollArea,
                                QStackedWidget, QVBoxLayout, QWidget)
 
@@ -62,15 +63,16 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.setWindowTitle("Dorinha")
         self.setMinimumSize(T.SIZE["window_min_w"], T.SIZE["window_min_h"])
-        self.resize(T.SIZE["window_w"], T.SIZE["window_h"])
+        self.resize(*self._initial_size())
         self.busy = False
         self._job_folder: str | None = None
 
         bg = Background()
         self.setCentralWidget(bg)
         root = QHBoxLayout(bg)
-        root.setContentsMargins(20, 20, 20, 20)
-        root.setSpacing(20)
+        m = T.SIZE["page_margin"]
+        root.setContentsMargins(m, m, m, m)
+        root.setSpacing(m)
 
         self.sidebar = Sidebar()
         self.sidebar.new_requested.connect(self.show_new)
@@ -81,7 +83,7 @@ class MainWindow(QMainWindow):
 
         card = GlassCard()
         cl = QVBoxLayout(card)
-        cl.setContentsMargins(36, 32, 36, 28)
+        cl.setContentsMargins(T.SIZE["card_pad_x"], T.SIZE["card_pad_top"], T.SIZE["card_pad_x"], T.SIZE["card_pad_bottom"])
         self.pages = QStackedWidget()
         cl.addWidget(self.pages)
         root.addWidget(card, 1)
@@ -106,12 +108,23 @@ class MainWindow(QMainWindow):
         self._validate()
         style_title_bar(self)
 
+    @staticmethod
+    def _initial_size() -> tuple[int, int]:
+        """Tamanho padrão, limitado à área útil da tela (sem barra de tarefas e com folga para a barra de título)."""
+        w, h = T.SIZE["window_w"], T.SIZE["window_h"]
+        screen = QGuiApplication.primaryScreen()
+        if screen is not None:
+            area = screen.availableGeometry()
+            w = max(T.SIZE["window_min_w"], min(w, area.width() - 48))
+            h = max(T.SIZE["window_min_h"], min(h, area.height() - 48))
+        return w, h
+
     # ── Form ─────────────────────────────────────────────────────────────
     def _build_form(self, out_dir: str) -> QWidget:
         w = QWidget()
         lay = QVBoxLayout(w)
         lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(20)
+        lay.setSpacing(T.SIZE["form_gap"])
         h1 = QLabel(TEXT["new"])
         h1.setProperty("role", "h1")
         lay.addWidget(h1)
@@ -256,6 +269,9 @@ class MainWindow(QMainWindow):
         return self._ask("Fechar o Dorinha?", "Tem certeza de que quer fechar o aplicativo?", "Fechar")
 
     def closeEvent(self, event):
+        if getattr(self, "closing_for_update", False):   # o instalador vai abrir a Dorinha de novo
+            event.accept()
+            return
         if self.confirm_close():
             if self.busy:
                 self.cancel_requested.emit()
