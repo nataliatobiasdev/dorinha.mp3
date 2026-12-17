@@ -22,6 +22,7 @@ FILES = [
     ("segmentos.jsonl", "Confiança por segmento", "tech"),
     ("confianca_transcricao.json", "Indicadores da transcrição", "tech"),
     ("avaliacao_qualidade.json", "Avaliação da IA", "tech"),
+    ("tempos_processamento.json", "Tempos de processamento", "tech"),
     ("transcricao_e_texto_normalizado.docx", "Documento de versão anterior", "tech"),
 ]
 REVIEW_ONLY = {"transcricao_e_avaliacao.docx", "texto_normalizado.txt", "avaliacao_qualidade.json"}
