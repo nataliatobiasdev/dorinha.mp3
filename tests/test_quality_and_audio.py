@@ -330,3 +330,38 @@ class GateCalibrationTest(unittest.TestCase):
         segs = [{'inicio': 0, 'fim': 50, 'avg_logprob': -0.3, 'no_speech_prob': 0.1}]
         self.assertTrue(any('fala detectada' in w for w in quality_gate.local_flags('texto', segs, 100)['avisos']))
         self.assertFalse(quality_gate.local_flags('texto', segs, 55)['avisos'])
+
+
+class ReviewParsingTest(unittest.TestCase):
+    def setUp(self):
+        import quality_gate
+        self.q = quality_gate
+        self.ok = {'status': 'APROVADA', 'score_coesao': 8, 'diagnostico_ia': 'Bom.', 'alerta_documento': None,
+                   'trechos_atencao': [], 'texto_normalizado': 'Texto revisado.'}
+
+    def test_accepts_fences_text_around_and_small_variations(self):
+        import json
+        variant = dict(self.ok, score_coesao='7,5', alerta_documento='', diagnostico_ia='')
+        content = 'Aqui está:\n```json\n' + json.dumps(variant) + '\n```'
+        result = self.q.parse_result(content)
+        self.assertEqual((result['score_coesao'], result['alerta_documento']), (7.5, None))
+        self.assertTrue(result['diagnostico_ia'])
+
+    def test_rejects_missing_text(self):
+        import json
+        with self.assertRaises(ValueError):
+            self.q.parse_result(json.dumps(dict(self.ok, texto_normalizado='')))
+
+    def test_invalid_reply_is_requested_again(self):
+        import json
+        replies = iter([('{"status": "APROV', True), (json.dumps(self.ok), True)])
+        with patch.object(self.q, '_ask', side_effect=lambda *a, **k: next(replies)):
+            result = self.q.normalize('Um texto.', 'k', lambda e: None, {}, provider='gemini')
+        self.assertEqual(result['texto_normalizado'], 'Texto revisado.')
+
+    def test_gives_up_after_retries_with_reply_in_cause(self):
+        with patch.object(self.q, '_ask', return_value=('não é json', True)) as ask:
+            with self.assertRaises(ValueError) as caught:
+                self.q.normalize('Um texto.', 'k', lambda e: None, {}, provider='gemini')
+        self.assertEqual(ask.call_count, self.q.INVALID_RETRIES + 1)
+        self.assertIn('não é json', str(caught.exception.__cause__))
