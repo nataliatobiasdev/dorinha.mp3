@@ -58,7 +58,7 @@ def normalize(text, key, progress, metadata):
             progress({'stage': 'review', 'action': f'Avaliando trecho {index} de {len(pieces)} com DeepSeek.', 'fraction': (index - 1) / len(pieces), 'detail': f'{index - 1} de {len(pieces)} trechos concluídos · tempo restante indisponível'})
             response = session.post('https://api.deepseek.com/chat/completions',
                 headers={'Authorization': f'Bearer {key}'},
-                json={'model': 'deepseek-chat', 'temperature': 0.1, 'max_tokens': 8192,
+                json={'model': 'deepseek-flash', 'temperature': 0.1, 'max_tokens': 8192,
                       'response_format': {'type': 'json_object'},
                       'messages': [{'role': 'system', 'content': SYSTEM_PROMPT},
                                    {'role': 'user', 'content': json.dumps({'metadados_tecnicos': metadata,
