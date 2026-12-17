@@ -32,6 +32,7 @@ if len(sys.argv) == 3 and sys.argv[1] == '--self-test':
 
 import imageio_ffmpeg
 import requests
+import credentials
 from docx import Document
 from faster_whisper import WhisperModel
 
@@ -153,9 +154,13 @@ class App(tk.Tk):
         ttk.Button(box, text='Escolher...', command=self.choose_folder).grid(row=3, column=1, padx=(8, 0), pady=(3, 12))
         ttk.Checkbutton(box, text='Revisar transcrição com IA (DeepSeek)', variable=self.review,
                         command=self.update_review_controls).grid(row=4, column=0, sticky='w', pady=(0, 6))
-        ttk.Label(box, text='Chave da API DeepSeek (não é salva)').grid(row=5, column=0, sticky='w')
+        ttk.Label(box, text='Chave da API DeepSeek (salva no Windows)').grid(row=5, column=0, sticky='w')
         self.key_entry = ttk.Entry(box, textvariable=self.key, show='•')
         self.key_entry.grid(row=6, column=0, sticky='ew', pady=(3, 12))
+        key_actions = ttk.Frame(box)
+        key_actions.grid(row=6, column=1, padx=(8, 0), pady=(3, 12))
+        ttk.Button(key_actions, text='Salvar', command=self.save_key).pack(side='left')
+        ttk.Button(key_actions, text='Remover', command=self.delete_key).pack(side='left', padx=(4, 0))
         ttk.Label(box, text='Modelo local:').grid(row=7, column=0, sticky='w')
         ttk.Combobox(box, textvariable=self.model, values=('small', 'medium', 'large-v3'), state='readonly', width=12).grid(row=7, column=0)
         self.button = ttk.Button(box, text='Transcrever e revisar', command=self.start)
@@ -172,7 +177,33 @@ class App(tk.Tk):
         ttk.Button(actions, text='Abrir arquivo selecionado', command=self.open_selected).pack(side='left', padx=8)
         self.current_job = None
         self.tree_paths = {}
+        try:
+            self.key.set(credentials.load_key())
+        except (OSError, ValueError) as exc:
+            messagebox.showerror('Credenciais do Windows', f'Não foi possível carregar a chave salva: {exc}')
         self.after(200, self.poll)
+
+    def save_key(self):
+        key = self.key.get().strip()
+        if not key:
+            messagebox.showerror('Chave necessária', 'Informe a chave antes de salvá-la.')
+            return False
+        try:
+            credentials.save_key(key)
+        except (OSError, ValueError) as exc:
+            messagebox.showerror('Credenciais do Windows', f'Não foi possível salvar a chave: {exc}')
+            return False
+        messagebox.showinfo('Chave salva', 'A chave foi salva no Gerenciador de Credenciais do Windows.')
+        return True
+
+    def delete_key(self):
+        try:
+            credentials.delete_key()
+        except OSError as exc:
+            messagebox.showerror('Credenciais do Windows', f'Não foi possível remover a chave: {exc}')
+            return
+        self.key.set('')
+        messagebox.showinfo('Chave removida', 'A chave salva foi removida deste usuário do Windows.')
 
     def update_review_controls(self):
         enabled = self.review.get()
@@ -248,6 +279,12 @@ class App(tk.Tk):
             return
         if review and not messagebox.askyesno('Envio à API', 'O áudio será processado localmente. A transcrição em texto será enviada ao DeepSeek para revisão. Continuar?'):
             return
+        if review:
+            try:
+                credentials.save_key(key)
+            except (OSError, ValueError) as exc:
+                messagebox.showerror('Credenciais do Windows', f'Não foi possível salvar a chave: {exc}')
+                return
         self.button.config(state='disabled')
         def work():
             try:
