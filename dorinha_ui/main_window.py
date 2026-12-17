@@ -9,13 +9,14 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal, Slot
-from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QLabel, QMainWindow, QStackedWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow, QMessageBox, QScrollArea,
+                               QStackedWidget, QVBoxLayout, QWidget)
 
 from . import demand as D
 from . import tokens as T
 from .theme import set_prop, style_title_bar
 from .widgets import (Background, DemandView, DropZone, Field, GlassCard, PathPicker, PrimaryButton, ProgressView,
-                      SecretEdit, SegmentedControl, Sidebar, StatusLabel, ToggleRow, glass_button)
+                      ReviewArea, SegmentedControl, Sidebar, StatusLabel)
 
 MODELS = ["tiny", "base", "small", "medium", "large-v3"]
 MODEL_HINTS = {
@@ -26,23 +27,23 @@ MODEL_HINTS = {
     "large-v3": "Mais preciso, mais lento. Usa mais memória.",
 }
 
+AUDIO_MODES = {"Automático": "auto", "Testar e escolher": "testar", "Desligado": "off"}
+AUDIO_HINTS = {
+    "Automático": "Analisa a gravação e aplica só os filtros indicados (ruído, zumbido, volume, clipping).",
+    "Testar e escolher": "Mais lento (alguns minutos): testa cada tratamento em trechos com o Whisper e fica com o que ele entende melhor.",
+    "Desligado": "Transcreve o áudio como veio do arquivo.",
+}
+
 # All user-facing copy (short and practical). See DESIGN_SYSTEM.md § 8.
 TEXT = {
     "new": "Nova transcrição",
     "out": "Salvar em",
     "model": "Modelo",
-    "review": "Revisar com DeepSeek",
-    "review_hint": "Opcional. Envia só o texto, nunca o áudio.",
-    "key": "Chave da API",
-    "key_hint": "Fica salva no Windows, só para este usuário.",
-    "save": "Salvar",
-    "remove": "Remover",
     "cta": "Transcrever",
     "cta_review": "Transcrever e revisar",
     "st_no_file": "Escolha um arquivo.",
     "st_missing": "Arquivo não encontrado.",
     "st_no_out": "Escolha uma pasta válida para salvar.",
-    "st_no_key": "Informe a chave da API ou desligue a revisão.",
     "st_ready": "Pronto para transcrever.",
     "open_other": "Escolha a pasta da demanda",
     "not_demand": "Essa pasta não é uma demanda do Dorinha.",
@@ -50,9 +51,11 @@ TEXT = {
 
 
 class MainWindow(QMainWindow):
-    start_requested = Signal(dict)       # {"file", "out_dir", "model", "review", "api_key"}
-    save_key_requested = Signal(str)
-    delete_key_requested = Signal()
+    start_requested = Signal(dict)       # {"file", "out_dir", "model", "review", "provider", "api_key", "provider_model"}
+    save_key_requested = Signal(str, str)   # provider, key
+    delete_key_requested = Signal(str)      # provider
+    cancel_requested = Signal()
+    delete_demand_requested = Signal(str)   # folder
 
     PAGE_NEW, PAGE_PROGRESS, PAGE_DEMAND = range(3)
 
@@ -75,6 +78,7 @@ class MainWindow(QMainWindow):
         self.sidebar.new_requested.connect(self.show_new)
         self.sidebar.demand_selected.connect(self.open_demand)
         self.sidebar.open_other_requested.connect(self._choose_demand)
+        self.sidebar.delete_requested.connect(self._confirm_delete)
         root.addWidget(self.sidebar)
 
         card = GlassCard()
@@ -84,8 +88,16 @@ class MainWindow(QMainWindow):
         cl.addWidget(self.pages)
         root.addWidget(card, 1)
 
-        self.pages.addWidget(self._build_form(default_out_dir or str(Path.home() / "Documents")))
-        self.progress = ProgressView(steps)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        scroll.setStyleSheet("QScrollArea { background: transparent; } QScrollArea > QWidget > QWidget { background: transparent; }")
+        scroll.setWidget(self._build_form(default_out_dir or str(Path.home() / "Documents")))
+        self.pages.addWidget(scroll)
+        self.progress = ProgressView(steps, cancellable=True)
+        self.progress.cancel.setText("Interromper")
+        self.progress.cancel_requested.connect(self._confirm_cancel)
         self.pages.addWidget(self.progress)
         self.demand_view = DemandView()
         self.demand_view.new_requested.connect(self.show_new)
@@ -120,31 +132,17 @@ class MainWindow(QMainWindow):
         self.model.changed.connect(lambda m: self.model_field.setHint(MODEL_HINTS[m]))
         lay.addWidget(self.model_field)
 
-        self.review_box = QWidget()
-        self.review_box.setObjectName("ReviewBox")
-        self.review_box.setAttribute(Qt.WA_StyledBackground, True)
-        rb = QVBoxLayout(self.review_box)
-        rb.setContentsMargins(18, 16, 18, 16)
-        rb.setSpacing(12)
-        self.review = ToggleRow(TEXT["review"], TEXT["review_hint"], checked=False)
-        self.review.toggled.connect(self._on_review)
-        rb.addWidget(self.review)
-        self.key_panel = QWidget()
-        kl = QHBoxLayout(self.key_panel)
-        kl.setContentsMargins(0, 0, 0, 0)
-        kl.setSpacing(8)
-        self.key = SecretEdit()
-        self.key.textChanged.connect(self._validate)
-        kl.addWidget(self.key, 1)
-        self.save_key = glass_button(TEXT["save"])
-        self.remove_key = glass_button(TEXT["remove"])
-        for b in (self.save_key, self.remove_key):
-            b.setProperty("size", "s")
-            kl.addWidget(b)
-        self.save_key.clicked.connect(lambda: self.save_key_requested.emit(self.key.text().strip()))
-        self.remove_key.clicked.connect(self.delete_key_requested)
-        self.key_field = Field(TEXT["key"], self.key_panel, TEXT["key_hint"])
-        rb.addWidget(self.key_field)
+        self.audio_mode = SegmentedControl(list(AUDIO_MODES), "Automático")
+        self.audio_field = Field("Tratamento do áudio", self.audio_mode, AUDIO_HINTS["Automático"])
+        self.audio_mode.changed.connect(lambda m: self.audio_field.setHint(AUDIO_HINTS[m]))
+        lay.addWidget(self.audio_field)
+
+        self.review_box = ReviewArea()
+        self.review = self.review_box   # isChecked/setChecked
+        self.review_box.toggled.connect(self._on_review)
+        self.review_box.changed.connect(self._validate)
+        self.review_box.save_key_requested.connect(self.save_key_requested)
+        self.review_box.delete_key_requested.connect(self.delete_key_requested)
         lay.addWidget(self.review_box)
 
         lay.addStretch(1)
@@ -160,8 +158,8 @@ class MainWindow(QMainWindow):
         return w
 
     def _on_review(self, on: bool):
-        self.key_field.setVisible(on)
-        set_prop(self.review_box, "active", "true" if on else "false")
+        if not hasattr(self, "cta"):
+            return
         self.cta.setText(TEXT["cta_review"] if on else TEXT["cta"])
         self.cta.updateGeometry()
         self._validate()
@@ -174,18 +172,20 @@ class MainWindow(QMainWindow):
             kind, msg = "warn", TEXT["st_missing"]
         elif not out or not Path(out).is_dir():
             kind, msg = "warn", TEXT["st_no_out"]
-        elif self.review.isChecked() and not self.key.text().strip():
-            kind, msg = "warn", TEXT["st_no_key"]
+        elif self.review_box.problem():
+            kind, msg = "warn", self.review_box.problem()
         else:
             kind, msg = "ready", TEXT["st_ready"]
         self.status.set(kind, msg)
         self.cta.setEnabled(kind == "ready" and not self.busy)
-        self.save_key.setEnabled(bool(self.key.text().strip()))
 
     def job(self) -> dict:
         review = self.review.isChecked()
         return {"file": self.drop.path(), "out_dir": self.out_picker.path(), "model": self.model.value(),
-                "review": review, "api_key": self.key.text().strip() if review else ""}
+                "review": review, "provider": self.review_box.provider(),
+                "audio_mode": AUDIO_MODES[self.audio_mode.value()],
+                "api_key": self.review_box.key() if review else "",
+                "provider_model": self.review_box.model() if review else ""}
 
     def _start(self):
         self.start_requested.emit(self.job())
@@ -227,9 +227,58 @@ class MainWindow(QMainWindow):
         self.sidebar.set_recent(D.recent(self.out_picker.path()) if hasattr(self, "out_picker") else [])
 
     # ── Slots for the controller ─────────────────────────────────────────
+    @Slot(str, str)
+    def set_key(self, provider: str, key: str):
+        self.review_box.set_key(provider, key)
+
+    # ── Interromper, fechar e excluir ────────────────────────────────────
+    def _ask(self, title: str, text: str, yes: str, no: str = "Cancelar") -> bool:
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Question)
+        box.setWindowTitle(title)
+        box.setText(text)
+        ok = box.addButton(yes, QMessageBox.AcceptRole)
+        box.setDefaultButton(box.addButton(no, QMessageBox.RejectRole))
+        box.exec()
+        return box.clickedButton() is ok
+
+    def _confirm_cancel(self):
+        if self.busy and self._ask("Interromper a transcrição?",
+                                   "A tarefa para no próximo ponto seguro. Os arquivos já salvos ficam na pasta da demanda.",
+                                   "Interromper", "Continuar"):
+            self.progress.cancel.setEnabled(False)
+            self.progress.cancel.setText("Interrompendo…")
+            self.cancel_requested.emit()
+
+    def confirm_close(self) -> bool:
+        if self.busy:
+            return self._ask("Fechar o Dorinha?",
+                             "Uma transcrição está em andamento. Se fechar agora, ela será interrompida.",
+                             "Fechar mesmo assim", "Continuar transcrevendo")
+        return self._ask("Fechar o Dorinha?", "Tem certeza de que quer fechar o aplicativo?", "Fechar")
+
+    def closeEvent(self, event):
+        if self.confirm_close():
+            if self.busy:
+                self.cancel_requested.emit()
+            event.accept()
+        else:
+            event.ignore()
+
+    def _confirm_delete(self, folder: str):
+        if self.busy:
+            return
+        name = Path(folder).name
+        if self._ask("Excluir demanda?", f"A pasta “{name}” e todos os arquivos dela vão para a Lixeira do Windows. "
+                     "Você pode restaurá-la de lá.", "Mover para a Lixeira"):
+            self.delete_demand_requested.emit(folder)
+
     @Slot(str)
-    def set_key(self, key: str):
-        self.key.setText(key)
+    def demand_deleted(self, folder: str):
+        current = self.demand_view.demand.folder if getattr(self.demand_view, "demand", None) else None
+        self.refresh_recent()
+        if current is not None and Path(current) == Path(folder):
+            self.show_new()
 
     @Slot(str, str)
     def set_status(self, kind: str, text: str):
@@ -252,6 +301,8 @@ class MainWindow(QMainWindow):
 
     def _end(self):
         self.busy = False
+        self.progress.cancel.setEnabled(True)
+        self.progress.cancel.setText("Interromper")
         self.progress.stop()
         self.sidebar.setEnabled(True)
         self.refresh_recent()
@@ -260,6 +311,16 @@ class MainWindow(QMainWindow):
     def finish(self, folder: str):
         self._end()
         self.open_demand(folder, finished_now=True)
+
+    @Slot()
+    def cancelled(self):
+        self._end()
+        if self._job_folder and Path(self._job_folder).is_dir():
+            self.open_demand(self._job_folder, error="Transcrição interrompida. Os arquivos já salvos estão abaixo.")
+            self.demand_view.kicker.setText("INTERROMPIDA")
+        else:
+            self.show_new()
+            self.status.set("warn", "Transcrição interrompida.")
 
     @Slot(str, str)
     def fail(self, stage_label: str, message: str):

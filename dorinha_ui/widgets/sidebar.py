@@ -23,6 +23,7 @@ def _svg_icon(body: str, color: str, size: int = 20) -> QIcon:
 
 PLUS = '<path d="M12 5v14M5 12h14"/>'
 FOLDER = '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'
+TRASH = '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>'
 DOT = '<circle cx="12" cy="12" r="5" fill="COLOR" stroke="none"/>'
 
 
@@ -30,6 +31,7 @@ class Sidebar(GlassCard):
     new_requested = Signal()
     demand_selected = Signal(str)
     open_other_requested = Signal()
+    delete_requested = Signal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -57,10 +59,21 @@ class Sidebar(GlassCard):
         lay.addWidget(self.new_btn)
 
         lay.addSpacing(16)
+        head = QHBoxLayout()
+        head.setContentsMargins(10, 0, 0, 4)
         cap = QLabel("RECENTES")
         cap.setProperty("role", "caption")
-        cap.setContentsMargins(10, 0, 0, 4)
-        lay.addWidget(cap)
+        head.addWidget(cap, 1)
+        self.manage = QPushButton("Gerenciar")
+        self.manage.setCheckable(True)
+        self.manage.setCursor(Qt.PointingHandCursor)
+        self.manage.setToolTip("Mostrar a opção de excluir demandas")
+        self.manage.setStyleSheet(f"QPushButton {{ border: none; background: transparent; font-size: 12px; font-weight: 700; "
+                                  f"color: {T.COLORS['amethyst']}; padding: 2px 6px; }}"
+                                  f"QPushButton:checked {{ color: {T.COLORS['raspberry']}; }}")
+        self.manage.toggled.connect(self._on_manage)
+        head.addWidget(self.manage)
+        lay.addLayout(head)
         self.recent_box = QVBoxLayout()
         self.recent_box.setSpacing(2)
         lay.addLayout(self.recent_box)
@@ -79,6 +92,13 @@ class Sidebar(GlassCard):
         other.clicked.connect(self.open_other_requested)
         lay.addWidget(other)
         self._recent_buttons: dict[str, QPushButton] = {}
+        self._rows: list[QWidget] = []
+        self._trash: list[QPushButton] = []
+
+    def _on_manage(self, on: bool):
+        self.manage.setText("Concluir" if on else "Gerenciar")
+        for t in self._trash:
+            t.setVisible(on)
 
     def _nav(self, btn: QPushButton):
         btn.setCheckable(True)
@@ -102,15 +122,21 @@ class Sidebar(GlassCard):
     def set_recent(self, demands: list[Demand]):
         for b in self._recent_buttons.values():
             self.group.removeButton(b)
-            self.recent_box.removeWidget(b)
-            b.setParent(None)
-            b.deleteLater()
+        for r in self._rows:
+            self.recent_box.removeWidget(r)
+            r.setParent(None)
+            r.deleteLater()
         self._recent_buttons.clear()
+        self._rows.clear()
+        self._trash.clear()
         self.empty.setVisible(not demands)
+        self.manage.setVisible(bool(demands))
+        if not demands:
+            self.manage.setChecked(False)
         for d in demands:
             stem = Path(d.video_name).stem
             fm = self.fontMetrics()
-            b = QPushButton(fm.elidedText(stem, Qt.ElideRight, 172) + f"\n{d.modified:%d/%m · %H:%M}")
+            b = QPushButton(fm.elidedText(stem, Qt.ElideRight, 150) + f"\n{d.modified:%d/%m · %H:%M}")
             b.setToolTip(f"{d.video_name}\n{d.folder}")
             color = {"success": "success", "info": "sky", "danger": "danger"}.get(QUALITY[d.quality][0], "lavender") if d.quality else "lavender"
             b.setIcon(_svg_icon(DOT, T.COLORS[color], 14))
@@ -119,5 +145,24 @@ class Sidebar(GlassCard):
             b.setProperty("variant", "recent")
             folder = str(d.folder)
             b.clicked.connect(lambda _=False, f=folder: self.demand_selected.emit(f))
-            self.recent_box.addWidget(b)
+            row = QWidget()
+            rl = QHBoxLayout(row)
+            rl.setContentsMargins(0, 0, 0, 0)
+            rl.setSpacing(2)
+            rl.addWidget(b, 1)
+            trash = QPushButton()
+            trash.setIcon(_svg_icon(TRASH, T.COLORS["danger"], 18))
+            trash.setIconSize(QSize(18, 18))
+            trash.setFixedSize(32, 32)
+            trash.setCursor(Qt.PointingHandCursor)
+            trash.setToolTip("Excluir esta demanda (vai para a Lixeira)")
+            trash.setAccessibleName("Excluir demanda " + stem)
+            trash.setStyleSheet("QPushButton { border: none; background: transparent; border-radius: 16px; }"
+                                "QPushButton:hover { background: rgba(229, 72, 77, 0.12); }")
+            trash.clicked.connect(lambda _=False, f=folder: self.delete_requested.emit(f))
+            trash.setVisible(self.manage.isChecked())
+            rl.addWidget(trash, 0, Qt.AlignVCenter)
+            self._trash.append(trash)
+            self._rows.append(row)
+            self.recent_box.addWidget(row)
             self._recent_buttons[str(Path(folder))] = b

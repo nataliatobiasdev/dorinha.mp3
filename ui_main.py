@@ -54,8 +54,13 @@ from PySide6.QtCore import QObject, QThread, Signal, Slot
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 import credentials
+import recycle
 from dorinha_ui import MainWindow, apply_theme
 from progress_tracker import STEPS
+
+
+class JobCancelled(Exception):
+    """A pessoa pediu para interromper a tarefa."""
 
 
 class JobWorker(QObject):
@@ -65,13 +70,23 @@ class JobWorker(QObject):
     job_created = Signal(str)
     done = Signal(str)
     failed = Signal(str, str)   # stage label, message
+    cancelled = Signal()
 
     def __init__(self, job: dict):
         super().__init__()
         self.job = job
         self._stage = 'Processo'
+        self._cancel = False
+        self._raised = False
+
+    def request_cancel(self):
+        # Lido na thread do trabalho a cada evento de progresso (o próximo ponto seguro).
+        self._cancel = True
 
     def _on_progress(self, event: dict):
+        if self._cancel and not self._raised:
+            self._raised = True
+            raise JobCancelled()
         self._stage = event.get('stage_label', self._stage)
         self.progress.emit(dict(event))
 
@@ -81,9 +96,16 @@ class JobWorker(QObject):
             from pipeline import run_job  # heavy imports happen off the GUI thread
             j = self.job
             result = run_job(j['file'], j['out_dir'], j['api_key'], j['model'], self._on_progress,
-                             lambda path: self.job_created.emit(str(path)), review=j['review'])
+                             lambda path: self.job_created.emit(str(path)), review=j['review'],
+                             provider=j.get('provider', 'gemini'), provider_model=j.get('provider_model') or None,
+                             audio_mode=j.get('audio_mode', 'auto'))
             self.done.emit(str(result))
+        except JobCancelled:
+            self.cancelled.emit()
         except Exception as exc:
+            if self._raised:   # erro causado pela interrupção, não um defeito
+                self.cancelled.emit()
+                return
             self.failed.emit(self._stage, str(exc))
 
 
@@ -102,33 +124,52 @@ class Controller(QObject):
         win.start_requested.connect(self.start)
         win.save_key_requested.connect(self.save_key)
         win.delete_key_requested.connect(self.delete_key)
-        try:
-            win.set_key(credentials.load_key())
-        except (OSError, ValueError, AttributeError) as exc:
-            win.set_status('warn', f'Não foi possível ler a chave salva: {exc}')
+        win.cancel_requested.connect(self.cancel)
+        win.delete_demand_requested.connect(self.delete_demand)
+        for provider in credentials.TARGETS:
+            try:
+                win.set_key(provider, credentials.load_key(credentials.target_for(provider)))
+            except (OSError, ValueError, AttributeError) as exc:
+                win.set_status('warn', f'Não foi possível ler a chave salva: {exc}')
 
-    @Slot(str)
-    def save_key(self, key: str):
+    @Slot(str, str)
+    def save_key(self, provider: str, key: str):
         try:
-            credentials.save_key(key)
+            credentials.save_key(key, credentials.target_for(provider))
             self.win.set_status('done', 'Chave salva no Windows.')
-        except (OSError, ValueError, AttributeError) as exc:
+        except (OSError, ValueError, AttributeError, KeyError) as exc:
             self.win.set_status('error', f'Não foi possível salvar a chave: {exc}')
 
-    @Slot()
-    def delete_key(self):
+    @Slot(str)
+    def delete_key(self, provider: str):
         try:
-            credentials.delete_key()
-            self.win.set_key('')
+            credentials.delete_key(credentials.target_for(provider))
+            self.win.set_key(provider, '')
             self.win.set_status('done', 'Chave removida deste usuário do Windows.')
-        except (OSError, AttributeError) as exc:
+        except (OSError, AttributeError, KeyError) as exc:
             self.win.set_status('error', f'Não foi possível remover a chave: {exc}')
 
-    def confirm_review(self) -> bool:
+    @Slot()
+    def cancel(self):
+        if self.worker is not None:
+            self.worker.request_cancel()
+
+    @Slot(str)
+    def delete_demand(self, folder: str):
+        try:
+            recycle.to_recycle_bin(folder)
+        except OSError as exc:
+            self.win.set_status('error', str(exc))
+            return
+        self.win.demand_deleted(folder)
+        self.win.set_status('done', 'Demanda movida para a Lixeira.')
+
+    def confirm_review(self, provider: str) -> bool:
+        name = {'gemini': 'ao Google (Gemini)', 'deepseek': 'ao DeepSeek'}[provider]
         box = QMessageBox(self.win)
         box.setIcon(QMessageBox.Question)
-        box.setWindowTitle('Enviar texto à DeepSeek?')
-        box.setText('O áudio fica no seu computador. Só o texto da transcrição vai para a DeepSeek revisar.')
+        box.setWindowTitle(f'Enviar texto {name}?')
+        box.setText(f'O áudio fica no seu computador. Só o texto da transcrição vai {name} para revisar.')
         send = box.addButton('Enviar e transcrever', QMessageBox.AcceptRole)
         box.addButton('Cancelar', QMessageBox.RejectRole)
         box.exec()
@@ -139,13 +180,15 @@ class Controller(QObject):
         if self.thread is not None:
             return
         if job['review']:
-            if not self.confirm_review():
+            provider = job.get('provider', 'gemini')
+            if not self.confirm_review(provider):
                 return
-            try:
-                credentials.save_key(job['api_key'])
-            except (OSError, ValueError, AttributeError) as exc:
-                self.win.set_status('error', f'Não foi possível salvar a chave: {exc}')
-                return
+            if provider in credentials.TARGETS:
+                try:
+                    credentials.save_key(job['api_key'], credentials.target_for(provider))
+                except (OSError, ValueError, AttributeError) as exc:
+                    self.win.set_status('error', f'Não foi possível salvar a chave: {exc}')
+                    return
         self.win.begin(job)
         self.thread = QThread()
         self.worker = JobWorker(job)
@@ -155,6 +198,7 @@ class Controller(QObject):
         self.worker.job_created.connect(self.win.job_created)
         self.worker.done.connect(self.on_done)
         self.worker.failed.connect(self.on_failed)
+        self.worker.cancelled.connect(self.on_cancelled)
         self.thread.start()
 
     def _cleanup(self):
@@ -168,6 +212,11 @@ class Controller(QObject):
     def on_done(self, folder: str):
         self._cleanup()
         self.win.finish(folder)
+
+    @Slot()
+    def on_cancelled(self):
+        self._cleanup()
+        self.win.cancelled()
 
     @Slot(str, str)
     def on_failed(self, stage: str, message: str):
@@ -220,7 +269,12 @@ def main():
     win = build_window()
     controller = Controller(win)  # keep a reference: it owns the worker thread
     win.show()
-    sys.exit(app.exec())
+    code = app.exec()
+    if controller.thread is not None:
+        # Fechou durante uma transcrição (já confirmado): espera um pouco o ponto seguro e sai.
+        controller.thread.wait(5000)
+        os._exit(code)
+    sys.exit(code)
 
 
 if __name__ == '__main__':

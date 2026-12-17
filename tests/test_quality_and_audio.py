@@ -14,104 +14,146 @@ try:
 except ImportError:
     sys.modules['requests'] = types.ModuleType('requests')
 import quality_gate
+import text_normalizer
+import text_normalizer
+
+
+FFMPEG = __import__('imageio_ffmpeg').get_ffmpeg_exe()
+
+
+def write_wav(path, samples, channels=1):
+    with wave.open(str(path), 'wb') as w:
+        w.setnchannels(channels)
+        w.setsampwidth(2)
+        w.setframerate(16000)
+        w.writeframes((np.clip(samples, -1, 0.99997) * 32768).astype('<i2').tobytes())
+    return path
+
+
+def speechlike(seconds=12, seed=0):
+    """Ruído de banda larga modulado em sílabas (4 Hz) com pausas: imita a estrutura da fala."""
+    rng = np.random.default_rng(seed)
+    t = np.arange(16000 * seconds) / 16000
+    syllables = (np.sin(2 * np.pi * 4 * t) > 0.2) * (np.sin(2 * np.pi * 0.25 * t) > -0.6)
+    return 0.25 * rng.standard_normal(t.size) * syllables + 0.0005 * rng.standard_normal(t.size)
 
 
 class AudioTest(unittest.TestCase):
-    def test_extraction_measurement_is_reused(self):
-        with tempfile.TemporaryDirectory() as folder:
-            source = Path(folder) / 'source.wav'
-            with wave.open(str(source), 'wb') as writer:
-                writer.setnchannels(1)
-                writer.setsampwidth(2)
-                writer.setframerate(16000)
-                writer.writeframes((np.ones(16000, dtype='<i2') * 300).tobytes())
-            with patch.object(adaptive_audio, '_run', return_value='I: -25.0 LUFS') as command:
-                measured = adaptive_audio.extract('ffmpeg', source, Path(folder) / 'out.wav')
-                self.assertIn('ebur128', ' '.join(command.call_args.args[0]))
-            with patch.object(adaptive_audio, '_run') as command:
-                result = adaptive_audio.analyze(source, 'ffmpeg', integrated_lufs=measured)
-                command.assert_not_called()
-            self.assertEqual(result['lufs_integrado'], -25)
+    def test_parse_loudness_summary(self):
+        log = ('[Parsed_ebur128_0] t: 1 I: -30.0 LUFS LRA: 0.0 LU\n  Integrated loudness:\n    I:         -21.0 LUFS\n'
+               '  Loudness range:\n    LRA:        11.8 LU\n  True peak:\n    Peak:        0.2 dBFS')
+        self.assertEqual(adaptive_audio.parse_loudness(log),
+                         {'lufs_integrado': -21.0, 'faixa_sonoridade_lu': 11.8, 'pico_real_dbfs': 0.2})
 
-    def test_noise_only_writes_final_audio_without_intermediate(self):
-        with tempfile.TemporaryDirectory() as folder:
-            source, out = Path(folder) / 'source.wav', Path(folder) / 'out.wav'
-            original = (np.ones(16000, dtype='<i2') * 300).tobytes()
-            with wave.open(str(source), 'wb') as writer:
-                writer.setnchannels(1)
-                writer.setsampwidth(2)
-                writer.setframerate(16000)
-                writer.writeframes(original)
-            fake = types.SimpleNamespace(reduce_noise=lambda y, **kwargs: y)
-            plan = {'cleanup': True, 'volume': False, 'clipped': False, 'low': False}
-            with patch.dict(sys.modules, {'noisereduce': fake}):
-                adaptive_audio.process(source, out, {'tratamentos': [], 'limitacoes': []}, 'ffmpeg', lambda _: None, plan=plan)
-            with wave.open(str(out), 'rb') as reader:
-                self.assertEqual(reader.readframes(reader.getnframes()), original)
-            self.assertFalse((Path(folder) / 'audio_reducao_temporaria.wav').exists())
+    def test_channel_mix_rules(self):
+        self.assertEqual(adaptive_audio.choose_mix(1.0, 1.0, 0.9)['mixagem'], 'media')
+        self.assertEqual(adaptive_audio.choose_mix(1.0, 0.9, -0.8)['mixagem'], 'esquerdo')   # fase invertida
+        self.assertEqual(adaptive_audio.choose_mix(0.0001, 1.0, 0.0)['mixagem'], 'direito')  # canal mudo
 
-    def test_disagreement_does_not_filter_whole_recording(self):
+    def test_extract_keeps_voice_when_channels_are_inverted(self):
+        voice = speechlike(6)
         with tempfile.TemporaryDirectory() as folder:
-            source, out = Path(folder) / 'source.wav', Path(folder) / 'output.wav'
-            source.write_bytes(b'original')
-            report = {'falhas': ['Possível ruído de fundo', 'Volume integrado abaixo de -20 LUFS.'],
-                      'tratamentos': [], 'limitacoes': [], 'lufs_integrado': -25,
-                      'analise_amostras': {'janelas_se_sobrepoem': False,
-                          'comparacao': {'volume': 'divergem', 'ruido': 'divergem', 'clipping': 'concordam'},
-                          'amostras': [{'lufs_integrado': -25, 'falhas': ['Possível ruído'], 'ruido_indicativo': True},
-                                       {'lufs_integrado': -18, 'falhas': [], 'ruido_indicativo': False},
-                                       {'lufs_integrado': -25, 'falhas': ['Possível ruído'], 'ruido_indicativo': True}]}}
-            with patch.object(adaptive_audio, '_run') as command:
-                adaptive_audio.process(source, out, report, 'ffmpeg', lambda _: None)
-                command.assert_not_called()
-            self.assertEqual(out.read_bytes(), b'original')
-            self.assertTrue(any('divergem' in item for item in report['limitacoes']))
+            source = write_wav(Path(folder) / 'estereo.wav', np.stack([voice, -voice], axis=1).reshape(-1), channels=2)
+            result = adaptive_audio.extract(FFMPEG, source, Path(folder) / 'mono.wav')
+            with wave.open(str(Path(folder) / 'mono.wav'), 'rb') as r:
+                mono = np.frombuffer(r.readframes(r.getnframes()), dtype='<i2').astype(float) / 32768
+            self.assertFalse((Path(folder) / 'audio_canais_temporario.wav').exists())
+        self.assertNotEqual(result['canais']['mixagem'], 'media')
+        self.assertGreater(np.sqrt(np.mean(mono ** 2)), 0.05)   # a média teria zerado a voz
+        self.assertIsNotNone(result['lufs_integrado'])
 
-    def test_samples_compare_different_sections(self):
+    def test_diagnosis_finds_hum_rumble_and_variation(self):
+        t = np.arange(16000 * 30) / 16000
+        voice = speechlike(30)
+        voice[: t.size // 2] *= 0.15   # primeira metade bem mais baixa: falante longe
+        hum = 0.01 * np.sin(2 * np.pi * 60 * t) + 0.005 * np.sin(2 * np.pi * 120 * t)
         with tempfile.TemporaryDirectory() as folder:
-            source = Path(folder) / 'source.wav'
-            with wave.open(str(source), 'wb') as writer:
-                writer.setnchannels(1)
-                writer.setsampwidth(2)
-                writer.setframerate(16000)
-                writer.writeframes(b'\0\0' * 16000 * 60)
-            def analyze(path, ffmpeg):
-                middle = Path(path).stem == 'meio'
-                return {'lufs_integrado': -25 if middle else -16, 'fracao_clipping': 0,
-                        'contraste_energia_db': 8 if middle else 20, 'flatness_janelas_baixas': 0.5,
-                        'falhas': ['Possível ruído de fundo'] if middle else []}
-            with patch.object(adaptive_audio, 'analyze', side_effect=analyze):
-                report = adaptive_audio.analyze_samples(source, 'ffmpeg', Path(folder) / 'amostras')
-            self.assertEqual([x['inicio_segundos'] for x in report['amostras']], [0, 25, 50])
-            self.assertEqual(report['comparacao']['volume'], 'divergem')
-            self.assertEqual(report['comparacao']['ruido'], 'divergem')
-            self.assertFalse(report['janelas_se_sobrepoem'])
-            inconclusive = {'lufs_integrado': None, 'fracao_clipping': 0,
-                            'contraste_energia_db': None, 'flatness_janelas_baixas': None, 'falhas': []}
-            with patch.object(adaptive_audio, 'analyze', return_value=inconclusive):
-                report = adaptive_audio.analyze_samples(source, 'ffmpeg', Path(folder) / 'outras_amostras')
-            self.assertEqual(report['comparacao']['ruido'], 'indeterminada')
-            self.assertEqual(report['comparacao']['volume'], 'indeterminada')
+            report = adaptive_audio.analyze(write_wav(Path(folder) / 'a.wav', voice + hum), FFMPEG, integrated_lufs=-18)
+            clean = adaptive_audio.analyze(write_wav(Path(folder) / 'b.wav', speechlike(30, 1)), FFMPEG, integrated_lufs=-18)
+        self.assertIn('zumbido', report['problemas'])
+        self.assertEqual(report['zumbido']['frequencia_hz'], 60)
+        self.assertIn('nivel_variavel', report['problemas'])
+        self.assertEqual(clean['problemas'], [])
+        plan = adaptive_audio.treatment_plan(report)
+        self.assertEqual(plan['zumbido_hz'], 60)
+        self.assertEqual(plan['nivel'], 'dinamico')
 
-    def test_low_clipped_audio_is_not_amplified(self):
+    def test_plan_modes_and_conservative_noise(self):
+        base = {'falhas': [], 'problemas': ['ruido', 'clipping'], 'lufs_integrado': -25, 'contraste_energia_db': 9,
+                'limitacoes': [], 'tratamentos': []}
+        off = adaptive_audio.treatment_plan(dict(base), mode='off')
+        self.assertFalse(off['cleanup'] or off['volume'])
+        samples = lambda votes: {'janelas_se_sobrepoem': False, 'comparacao': {'ruido': 'divergem'},
+                                 'amostras': [{'ruido_indicativo': v} for v in votes]}
+        majority = adaptive_audio.treatment_plan(dict(base, analise_amostras=samples([True, True, True, False, None])))
+        minority = adaptive_audio.treatment_plan(dict(base, analise_amostras=samples([True, False, False, False, None])))
+        self.assertEqual(majority['ruido'], 0.7)
+        self.assertEqual(minority['ruido'], 0.0)
+        self.assertTrue(majority['declip'])
+        self.assertEqual(majority['nivel'], 'fixo')   # volume baixo agora é ajustado após recuperar o clipping
+
+    def test_process_applies_chain_and_keeps_original(self):
         with tempfile.TemporaryDirectory() as folder:
-            source, out = Path(folder) / 'source.wav', Path(folder) / 'out.wav'
-            data = np.zeros(32000, dtype='<i2')
-            data[:16000:100] = 32767
-            with wave.open(str(source), 'wb') as writer:
-                writer.setnchannels(1)
-                writer.setsampwidth(2)
-                writer.setframerate(16000)
-                writer.writeframes(data.tobytes())
-            with patch.object(adaptive_audio, '_run', return_value='I: -25.0 LUFS'):
-                report = adaptive_audio.analyze(source, 'ffmpeg')
-            self.assertGreater(report['fracao_clipping'], 0.001)
-            self.assertEqual(report['lufs_integrado'], -25)
-            with patch.object(adaptive_audio, '_run') as run:
-                adaptive_audio.process(source, out, report, 'ffmpeg', lambda _: None)
-                run.assert_not_called()
-            self.assertEqual(source.read_bytes(), out.read_bytes())
-            self.assertTrue(any('omitida' in x for x in report['tratamentos']))
+            source = write_wav(Path(folder) / 'audio_original.wav', 0.1 * speechlike(8))
+            before = source.read_bytes()
+            report = {'tratamentos': [], 'limitacoes': []}
+            plan = {'cleanup': True, 'highpass_hz': 70, 'zumbido_hz': 50, 'declip': True, 'ruido': 0.0,
+                    'realce_voz': True, 'nivel': 'dinamico', 'passos': ['passo']}
+            out = Path(folder) / 'audio_melhorado.wav'
+            adaptive_audio.process(source, out, report, FFMPEG, lambda _: None, plan=plan)
+            self.assertEqual(source.read_bytes(), before)
+            self.assertTrue(out.exists())
+            self.assertEqual(sorted(x.name for x in Path(folder).iterdir()), ['audio_melhorado.wav', 'audio_original.wav'])
+            self.assertEqual(report['tratamentos'], ['passo'])
+            off = Path(folder) / 'sem.wav'
+            adaptive_audio.process(source, off, report, FFMPEG, lambda _: None, plan=adaptive_audio.treatment_plan({'problemas': []}, 'off'))
+            self.assertEqual(off.read_bytes(), before)
+
+    def test_failed_treatment_leaves_no_partial_output(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = write_wav(Path(folder) / 'a.wav', speechlike(2))
+            out = Path(folder) / 'out.wav'
+            with patch.object(adaptive_audio, '_run', side_effect=RuntimeError('falhou')):
+                with self.assertRaises(RuntimeError):
+                    adaptive_audio.process(source, out, {'tratamentos': [], 'limitacoes': []}, FFMPEG, lambda _: None,
+                                           plan={'cleanup': True, 'highpass_hz': 70, 'nivel': None, 'passos': []})
+            self.assertFalse(out.exists())
+
+    def test_samples_cover_five_positions(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = write_wav(Path(folder) / 'source.wav', np.zeros(16000 * 100))
+            report = adaptive_audio.analyze_samples(source, FFMPEG, Path(folder) / 'amostras')
+        self.assertEqual([x['inicio_segundos'] for x in report['amostras']], [0, 21.25, 42.5, 63.75, 85])
+        self.assertFalse(report['janelas_se_sobrepoem'])
+
+
+class ProbeTest(unittest.TestCase):
+    def test_choice_requires_margin_over_automatic(self):
+        import audio_probe
+
+        class Model:
+            def __init__(self, scores):
+                self.scores = scores
+            def transcribe(self, path, **kwargs):
+                key = next(k for k in self.scores if Path(path).name.startswith(k))
+                seg = types.SimpleNamespace(start=0, end=10, avg_logprob=self.scores[key], text='ok')
+                return iter([seg]), types.SimpleNamespace(duration_after_vad=10)
+
+        diagnostic = {'problemas': ['abafada'], 'fracao_energia_acima_1khz': 0.01, 'lufs_integrado': -18,
+                      'contraste_energia_db': 30, 'limitacoes': [], 'tratamentos': []}
+        plan = adaptive_audio.treatment_plan(diagnostic)
+        with tempfile.TemporaryDirectory() as folder:
+            source = write_wav(Path(folder) / 'a.wav', speechlike(70))
+            chosen, report = audio_probe.choose(source, diagnostic, plan, FFMPEG,
+                                                Model({'sem_tratamento': -0.9, 'automatico': -0.6, 'realce_voz': -0.4}),
+                                                lambda _: None, count=2, seconds=10)
+            self.assertEqual(report['escolhido'], 'realce_voz')
+            self.assertTrue(chosen['realce_voz'])
+            _, report = audio_probe.choose(source, diagnostic, plan, FFMPEG,
+                                           Model({'sem_tratamento': -0.9, 'automatico': -0.6, 'realce_voz': -0.59}),
+                                           lambda _: None, count=2, seconds=10)
+            self.assertEqual(report['escolhido'], 'automatico')
+            self.assertEqual(len(report['trechos_segundos']), 2)
 
 
 class GateTest(unittest.TestCase):
@@ -135,7 +177,7 @@ class GateTest(unittest.TestCase):
                   'trechos_atencao': [{'trecho': 'Texto', 'motivo': 'baixa confiança'}, 'lixo']}
         session = self.session(self.response(result))
         with patch.object(quality_gate.requests, 'Session', return_value=session, create=True):
-            out = quality_gate.normalize('texto original', 'chave-ficticia', lambda _: None, {'falhas_audio': []})
+            out = quality_gate.normalize('texto original', 'chave-ficticia', lambda _: None, {'falhas_audio': []}, provider='deepseek')
         self.assertEqual(out['status'], 'REPROVADA')
         self.assertEqual(out['texto_normalizado'], 'Texto revisado.')
         self.assertEqual(out['trechos_atencao'], [{'trecho': 'Texto', 'motivo': 'baixa confiança'}])
@@ -146,7 +188,7 @@ class GateTest(unittest.TestCase):
     def test_malformed_or_incomplete_response_fails(self):
         with patch.object(quality_gate.requests, 'Session', return_value=self.session(self.response({'status': 'APROVADA'})), create=True):
             with self.assertRaises(ValueError):
-                quality_gate.normalize('original', 'chave-ficticia', lambda _: None, {})
+                quality_gate.normalize('original', 'chave-ficticia', lambda _: None, {}, provider='deepseek')
 
     def test_local_suspicion_downgrades_approval(self):
         result = {'status': 'APROVADA', 'score_coesao': 9, 'diagnostico_ia': 'Coeso.',
@@ -154,7 +196,7 @@ class GateTest(unittest.TestCase):
         flags = quality_gate.local_flags('não não não não', [{'avg_logprob': -1.5}])
         self.assertEqual(len(flags['avisos']), 2)
         with patch.object(quality_gate.requests, 'Session', return_value=self.session(self.response(result)), create=True):
-            out = quality_gate.normalize('não não não não', 'chave-ficticia', lambda _: None, {'confianca': flags})
+            out = quality_gate.normalize('não não não não', 'chave-ficticia', lambda _: None, {'confianca': flags}, provider='deepseek')
         self.assertEqual(out['status'], 'APROVADA_COM_RESSALVAS')
 
     def test_local_rejection_is_conservative(self):
@@ -168,8 +210,123 @@ class GateTest(unittest.TestCase):
         session = self.session(self.response(result))
         events = []
         with patch.object(quality_gate.requests, 'Session', return_value=session, create=True) as session_factory:
-            quality_gate.normalize('palavra ' * 1800, 'chave-ficticia', events.append, {})
+            quality_gate.normalize('palavra ' * 1800, 'chave-ficticia', events.append, {}, provider='deepseek')
         session_factory.assert_called_once()
         self.assertGreater(session.post.call_count, 1)
         self.assertEqual(events[-1]['fraction'], 1)
 
+
+class ProviderTest(unittest.TestCase):
+    RESULT = {'status': 'APROVADA', 'score_coesao': 9, 'diagnostico_ia': 'Coeso.',
+              'alerta_documento': None, 'texto_normalizado': 'Texto revisado.', 'trechos_atencao': []}
+
+    def reply(self, code=200, body=None, text='', headers=None):
+        from unittest.mock import MagicMock
+        r = MagicMock()
+        r.status_code, r.text, r.headers = code, text, headers or {}
+        r.json.return_value = body
+        return r
+
+    def gemini_ok(self):
+        return self.reply(body={'candidates': [{'finishReason': 'STOP',
+                                                'content': {'parts': [{'text': json.dumps(self.RESULT)}]}}]})
+
+    def session(self, *responses):
+        from unittest.mock import MagicMock
+        session = MagicMock()
+        session.__enter__.return_value = session
+        session.post.side_effect = list(responses)
+        return session
+
+    def test_gemini_is_default_and_uses_native_json_mode(self):
+        session = self.session(self.gemini_ok())
+        with patch.object(quality_gate.requests, 'Session', return_value=session, create=True):
+            out = quality_gate.normalize('Texto.', 'AIza-ficticia', lambda _: None, {})
+        url = session.post.call_args.args[0]
+        self.assertIn('generativelanguage.googleapis.com', url)
+        self.assertIn(quality_gate.PROVIDERS['gemini']['model'], url)
+        self.assertEqual(session.post.call_args.kwargs['headers'], {'x-goog-api-key': 'AIza-ficticia'})
+        self.assertEqual(session.post.call_args.kwargs['json']['generationConfig']['responseMimeType'], 'application/json')
+        self.assertEqual(out['provedor'], 'gemini')
+
+    def test_gemini_minute_limit_waits_and_retries(self):
+        session = self.session(self.reply(429, text='quota per minute', headers={'Retry-After': '2'}), self.gemini_ok())
+        events = []
+        with patch.object(quality_gate.requests, 'Session', return_value=session, create=True), \
+             patch.object(quality_gate.time, 'sleep') as sleep:
+            quality_gate.normalize('Texto.', 'k', events.append, {})
+        sleep.assert_called_once_with(2.0)
+        self.assertTrue(any('pausa' in e['action'] for e in events))
+
+    def test_gemini_daily_quota_and_deepseek_balance_have_clear_messages(self):
+        session = self.session(self.reply(429, text='GenerateRequestsPerDayPerProjectPerModel-FreeTier'))
+        with patch.object(quality_gate.requests, 'Session', return_value=session, create=True):
+            with self.assertRaisesRegex(ValueError, 'cota diária'):
+                quality_gate.normalize('Texto.', 'k', lambda _: None, {})
+        session = self.session(self.reply(402))
+        with patch.object(quality_gate.requests, 'Session', return_value=session, create=True):
+            with self.assertRaisesRegex(ValueError, 'saldo'):
+                quality_gate.normalize('Texto.', 'k', lambda _: None, {}, provider='deepseek')
+
+    def test_previous_context_is_sent_with_later_chunks(self):
+        text = '\n\n'.join(['Frase longa de teste. ' * 300] * 3)
+        session = self.session(*[self.gemini_ok() for _ in range(10)])
+        with patch.object(quality_gate.requests, 'Session', return_value=session, create=True):
+            quality_gate.normalize(text, 'k', lambda _: None, {})
+        self.assertGreater(session.post.call_count, 1)
+        last = json.loads(session.post.call_args.kwargs['json']['contents'][0]['parts'][0]['text'])
+        self.assertEqual(last['contexto_anterior'], 'Texto revisado.')
+
+    def test_chunks_keep_paragraphs_whole(self):
+        text = '\n\n'.join(['a' * 40] * 5)
+        pieces = list(quality_gate.chunks(text, 100))
+        self.assertTrue(all(len(p) <= 100 for p in pieces))
+        self.assertEqual('\n\n'.join(pieces), text)
+
+
+class LocalTextTest(unittest.TestCase):
+    def test_timestamped_version_marks_each_block(self):
+        segs = [{'inicio': 0, 'fim': 2, 'texto': 'primeira frase.'}, {'inicio': 65, 'fim': 67, 'texto': 'segunda parte.'},
+                {'inicio': 3700, 'fim': 3702, 'texto': 'final.'}]
+        self.assertEqual(text_normalizer.timestamped_text(segs),
+                         '[00:00] Primeira frase.\n\n[01:05] Segunda parte.\n\n[1:01:40] Final.')
+
+    def test_flowing_text_paragraphs_and_cleanup(self):
+        segs = [{'inicio': 0, 'fim': 2, 'texto': 'então a gente vai ver hoje'},
+                {'inicio': 2.1, 'fim': 4, 'texto': 'é é sobre educação ,não, não é só isso.'},
+                {'inicio': 6.5, 'fim': 8, 'texto': 'segundo ponto'},
+                {'inicio': 8.2, 'fim': 9, 'texto': 'Legendas pela comunidade Amara.org'},
+                {'inicio': 9.5, 'fim': 11, 'texto': 'a escola precisa mudar'}]
+        out = text_normalizer.normalize_segments(segs)
+        self.assertEqual(out, 'Então a gente vai ver hoje é sobre educação, não, não é só isso.\n\n'
+                              'Segundo ponto a escola precisa mudar.')
+
+    def test_long_pause_breaks_even_without_period(self):
+        segs = [{'inicio': 0, 'fim': 1, 'texto': 'primeira ideia'}, {'inicio': 6, 'fim': 7, 'texto': 'outra ideia'}]
+        self.assertEqual(text_normalizer.normalize_segments(segs), 'Primeira ideia.\n\nOutra ideia.')
+
+
+class GateCalibrationTest(unittest.TestCase):
+    def write(self, folder, samples):
+        path = Path(folder) / 'x.wav'
+        with wave.open(str(path), 'wb') as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(16000)
+            w.writeframes((np.clip(samples, -1, 1) * 20000).astype('<i2').tobytes())
+        return path
+
+    def test_muffled_voice_is_detected_only_without_high_frequencies(self):
+        t = np.arange(16000 * 4) / 16000
+        envelope = (np.sin(2 * np.pi * 2 * t) > 0).astype(float) * 0.9 + 0.1
+        rng = np.random.default_rng(0)
+        with tempfile.TemporaryDirectory() as folder:
+            muffled = adaptive_audio.analyze(self.write(folder, envelope * np.sin(2 * np.pi * 220 * t)), 'ffmpeg', integrated_lufs=-18)
+            clear = adaptive_audio.analyze(self.write(folder, envelope * (0.5 * np.sin(2 * np.pi * 220 * t) + 0.3 * rng.standard_normal(t.size))), 'ffmpeg', integrated_lufs=-18)
+        self.assertTrue(any(f.startswith('Voz abafada') for f in muffled['falhas']))
+        self.assertFalse(any(f.startswith('Voz abafada') for f in clear['falhas']))
+
+    def test_low_speech_coverage_warns(self):
+        segs = [{'inicio': 0, 'fim': 50, 'avg_logprob': -0.3, 'no_speech_prob': 0.1}]
+        self.assertTrue(any('fala detectada' in w for w in quality_gate.local_flags('texto', segs, 100)['avisos']))
+        self.assertFalse(quality_gate.local_flags('texto', segs, 55)['avisos'])

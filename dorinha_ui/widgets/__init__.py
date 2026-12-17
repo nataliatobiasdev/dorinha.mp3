@@ -5,6 +5,7 @@ from .dropzone import DropZone
 from .feedback import ProgressView, StatusLabel, chip
 from .fields import Field, PathPicker, SecretEdit
 from .mascot import Mascot
+from .review_area import ReviewArea
 from .sidebar import Sidebar
 from .surfaces import Background, GlassCard
 
@@ -14,5 +15,5 @@ __all__ = [
     "DemandView", "FileTile", "DropZone",
     "StatusLabel", "chip", "ProgressView",
     "Field", "PathPicker", "SecretEdit",
-    "Mascot", "Sidebar", "Background", "GlassCard",
+    "Mascot", "ReviewArea", "Sidebar", "Background", "GlassCard",
 ]
