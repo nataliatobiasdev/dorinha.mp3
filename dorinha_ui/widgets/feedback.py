@@ -11,7 +11,7 @@ from .. import tokens as T
 from ..demand import friendly_duration
 from ..theme import qcolor, set_prop
 from .buttons import danger_button
-from .mascot import Mascot
+from .playground import Playground
 
 STATUS_KINDS = {  # kind → (dot token, text token)
     "idle": ("lavender", "ink_2"),
@@ -139,8 +139,6 @@ class ProgressView(QWidget):
 
         top = QHBoxLayout()
         top.setSpacing(20)
-        self.mascot = Mascot(size=96, mood="listening")
-        top.addWidget(self.mascot, 0, Qt.AlignTop)
         head = QVBoxLayout()
         head.setSpacing(4)
         self.kicker = QLabel("")
@@ -184,6 +182,9 @@ class ProgressView(QWidget):
             self.rows[stage] = row
             grid.addWidget(row, i % half, i // half)
         lay.addLayout(grid)
+        # A Dorinha brinca com o novelo enquanto a transcrição roda.
+        self.playground = Playground()
+        lay.addWidget(self.playground)
         lay.addStretch(2)
         self.cancel = danger_button("Cancelar")
         self.cancel.clicked.connect(self.cancel_requested)
@@ -204,7 +205,7 @@ class ProgressView(QWidget):
         self.bar.setValue(0)
         self.percent.setText("0%")
         self.clock.setText("")
-        self.mascot.setMood("listening")
+        self.playground.start()
         for stage, row in self.rows.items():
             row.set_state("pulado" if stage == "review" and not review else "pendente")
         self._started = time.monotonic()
@@ -213,6 +214,7 @@ class ProgressView(QWidget):
 
     def stop(self):
         self._timer.stop()
+        self.playground.stop()
 
     def apply_event(self, e: dict):
         """Event dict from progress_tracker.ProgressTracker."""

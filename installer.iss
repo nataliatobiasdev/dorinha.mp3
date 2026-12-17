@@ -1,5 +1,5 @@
 #define MyAppName "Dorinha"
-#define MyAppVersion "0.3.2"
+#define MyAppVersion "0.3.3"
 [Setup]
 AppId={{4D3F2D06-96C3-4D81-89EC-AB8A668740AA}
 AppName={#MyAppName}

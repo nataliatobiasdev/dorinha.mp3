@@ -53,6 +53,8 @@ While it works, the screen shows the current step, the total percentage and an e
 
 Dorinha only cleans up noise and adjusts the volume when the audio needs it. When it doesn't, those steps show as skipped. The review step also shows as skipped when it is turned off. The time estimate is approximate and appears once there is enough data to calculate it.
 
+Meanwhile, Dorinha plays with a ball of yarn: musical notes float out of her and turn into hearts, butterflies flutter by and cute messages change every few seconds. If Windows animations are off (Settings > Accessibility > Visual effects), the scene stays still.
+
 ![Progress in 7 steps](docs/screens/4-progresso.png)
 
 ### The demand page
@@ -63,7 +65,14 @@ Each transcription becomes a **demand**: its own folder, named with the date and
   - **Aprovada** (approved): the review found no problems.
   - **Com ressalvas** (with caveats): some parts should be checked against the audio.
   - **Confira o áudio** (check the audio): the transcript may be unreliable. The revised text still comes, with the passages to check.
-- The main **files**: the Word document, the revised text, the original transcript and the processed audio.
+- The main **files**: the Word document, the revised text, the flowing text, the timestamped text and the processed audio.
+- **Resumo da missão** (mission summary): a dashboard of what the demand achieved, built from the files Dorinha already saves:
+  - how much speech became how many words, and the completed steps;
+  - how much of the detected speech became text, Whisper's average confidence, the speaking pace (words per minute) and the transcription speed;
+  - a minute-by-minute confidence chart, with the minutes worth a listen marked in pink (hover to see each minute);
+  - what Dorinha noticed in the audio and what she did about it;
+  - the AI review score and the first passages flagged for checking.
+  The dashboard appears on finished demands. Whisper's confidence is an indicator for comparing passages, not an accuracy percentage.
 - **Detalhes técnicos** (technical details): the audio diagnosis, samples from five points of the recording, confidence per segment, the AI assessment and the time each step took.
 - **Abrir documento** (open document) and **Abrir pasta** (open folder) buttons.
 

@@ -51,6 +51,8 @@ Durante o trabalho, a tela mostra a etapa atual, a porcentagem total e uma estim
 
 A Dorinha só limpa o ruído e ajusta o volume quando o áudio precisa. Quando não precisa, essas etapas aparecem como puladas. A revisão também aparece como pulada se estiver desligada. A estimativa de tempo é aproximada e aparece depois que há dados suficientes para calcular.
 
+Enquanto isso, a Dorinha brinca com um novelo de lã: as notas musicais que saem dela viram corações no caminho, borboletas passeiam e frases fofas vão trocando a cada poucos segundos. Se o Windows estiver com as animações desligadas (Configurações > Acessibilidade > Efeitos visuais), a cena fica parada.
+
 ![Progresso em 7 etapas](docs/screens/4-progresso.png)
 
 ### A página da demanda
@@ -61,7 +63,14 @@ Cada transcrição vira uma **demanda**: uma pasta própria, com data e nome do 
   - **Aprovada**: a revisão não encontrou problemas.
   - **Com ressalvas**: há trechos para conferir com o áudio.
   - **Confira o áudio**: a transcrição pode estar comprometida. O texto revisado vem mesmo assim, com os trechos para conferir.
-- **Arquivos** principais: o documento Word, o texto revisado, a transcrição original e o áudio tratado.
+- **Arquivos** principais: o documento Word, o texto revisado, o texto corrido, o texto com marcações de tempo e o áudio tratado.
+- **Resumo da missão**: um painel com o que a demanda conquistou, montado a partir dos arquivos que a Dorinha já grava:
+  - quanto tempo de fala virou quantas palavras e as etapas concluídas;
+  - quanto da fala detectada virou texto, a confiança média do Whisper, o ritmo da fala (palavras por minuto) e a velocidade da transcrição;
+  - um gráfico da confiança minuto a minuto, com os minutos que merecem uma ouvida marcados em rosa (passe o mouse para ver cada minuto);
+  - o que a Dorinha notou no áudio e o que fez para tratá-lo;
+  - a nota da revisão da IA e os primeiros trechos marcados para conferir.
+  O painel aparece nas demandas concluídas. A confiança do Whisper é um indicador para comparar trechos, não uma porcentagem de acerto.
 - **Detalhes técnicos**: o diagnóstico do áudio, as amostras de cinco pontos da gravação, a confiança por segmento, a avaliação da IA e os tempos de cada etapa.
 - Botões **Abrir documento** e **Abrir pasta**.
 
