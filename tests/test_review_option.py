@@ -4,6 +4,7 @@ import sys
 import tempfile
 import types
 import unittest
+import wave
 from pathlib import Path
 from unittest.mock import patch
 
@@ -36,15 +37,22 @@ class ReviewTest(unittest.TestCase):
             source = Path(tmp) / 'video.mp4'
             source.write_bytes(b'video')
             def ffmpeg(command, **kwargs):
-                Path(command[-1]).write_bytes(b'audio')
+                with wave.open(command[-1], 'wb') as audio:
+                    audio.setnchannels(1)
+                    audio.setsampwidth(2)
+                    audio.setframerate(16000)
+                    audio.writeframes(b'\0\0' * 16000)
                 return types.SimpleNamespace(returncode=0)
             with patch.object(app.imageio_ffmpeg, 'get_ffmpeg_exe', return_value='ffmpeg', create=True), \
                  patch.object(app.subprocess, 'run', side_effect=ffmpeg), \
                  patch.object(app, 'WhisperModel', WhisperStub), \
                  patch.object(app, 'Document', DocumentStub), \
                  patch.object(app, 'normalize', return_value='Olá, mundo.') as normalize:
-                job = app.run_job(str(source), tmp, '', 'small', lambda _: None, review=review)
+                events = []
+                job = app.run_job(str(source), tmp, '', 'small', events.append, review=review)
                 self.assertEqual(normalize.call_count, int(review))
+                self.assertEqual([event['stage'] for event in events], ['prepare', 'model', 'transcribe', 'transcribe', 'save'])
+                self.assertEqual(events[-2]['fraction'], 1)
                 self.assertTrue((job / 'audio_melhorado.wav').exists())
                 self.assertEqual((job / 'transcricao_original.txt').read_text(encoding='utf-8').strip(), 'Olá mundo.')
                 self.assertEqual((job / 'texto_normalizado.txt').exists(), review)
