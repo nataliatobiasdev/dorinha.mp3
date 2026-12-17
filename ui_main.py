@@ -3,9 +3,9 @@
 Business logic stays in pipeline.py / progress_tracker.py / credentials.py (unchanged).
 This file only wires them to dorinha_ui.MainWindow.
 
-  python ui_main.py                       run the app
-  python ui_main.py --self-test OUT.txt   check packaged dependencies (used by build.ps1)
-  python ui_main.py --ui-test OUT.txt     check the UI and the progress view (used by build.ps1)
+  python app.py                       run the app
+  python app.py --self-test OUT.txt   check packaged dependencies (used by build.ps1)
+  python app.py --ui-test OUT.txt     check the UI and the progress view (used by build.ps1)
 """
 import subprocess
 import sys

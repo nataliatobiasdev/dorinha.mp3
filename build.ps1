@@ -8,7 +8,7 @@ if (-not (Test-Path '.venv\Scripts\python.exe')) {
 if ($LASTEXITCODE -ne 0) { throw 'Falha ao instalar dependências de compilação.' }
 & .venv\Scripts\python.exe -m unittest discover -s tests -v
 if ($LASTEXITCODE -ne 0) { throw 'Falha nos testes.' }
-& .venv\Scripts\python.exe -m PyInstaller --noconfirm --clean --windowed --onedir --name Dorinha --collect-submodules numpy --collect-all noisereduce --collect-all scipy --collect-all faster_whisper --collect-all ctranslate2 --collect-all tokenizers --collect-all imageio_ffmpeg --icon dorinha_ui\assets\app-icon.ico --add-data 'dorinha_ui\assets;dorinha_ui\assets' --add-data 'dorinha_ui\styles;dorinha_ui\styles' --exclude-module tkinter ui_main.py
+& .venv\Scripts\python.exe -m PyInstaller --noconfirm --clean --windowed --onedir --name Dorinha --collect-submodules numpy --collect-all noisereduce --collect-all scipy --collect-all faster_whisper --collect-all ctranslate2 --collect-all tokenizers --collect-all imageio_ffmpeg --icon dorinha_ui\assets\app-icon.ico --add-data 'dorinha_ui\assets;dorinha_ui\assets' --add-data 'dorinha_ui\styles;dorinha_ui\styles' --exclude-module tkinter app.py
 if ($LASTEXITCODE -ne 0) { throw 'Falha ao criar a aplicação.' }
 $testResult = Join-Path $PWD 'build\self-test.txt'
 Remove-Item -LiteralPath $testResult -ErrorAction SilentlyContinue
