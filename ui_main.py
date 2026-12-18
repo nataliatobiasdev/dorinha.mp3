@@ -435,6 +435,7 @@ def ui_test(out: str):
         app = QApplication(sys.argv[:1])
         apply_theme(app)
         win = build_window()
+        win.setWindowIcon(app.windowIcon())
         win.show()
         win.begin({'file': 'palestra.mp4', 'model': 'medium', 'review': False})
         win.apply_event({'stage': 'transcribe', 'step_index': 5, 'total_steps': 7, 'stage_label': 'Transcrição',
@@ -443,6 +444,13 @@ def ui_test(out: str):
                          'step_statuses': {'extract': 'concluido', 'transcribe': 'em_andamento', 'review': 'pulado'}})
         app.processEvents()
         assert not win.windowIcon().pixmap(32, 32).isNull(), 'Ícone da janela não carregou'
+        if sys.platform == 'win32' and os.environ.get('QT_QPA_PLATFORM') != 'offscreen':
+            import ctypes
+            get_icon = ctypes.windll.user32.SendMessageW
+            get_icon.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_ssize_t]
+            get_icon.restype = ctypes.c_ssize_t
+            hwnd = int(win.winId())
+            assert get_icon(hwnd, 0x007F, 0, 0) or get_icon(hwnd, 0x007F, 1, 0), 'Windows não recebeu o ícone da janela'
         assert win.progress.kicker.text().startswith('ETAPA 5 DE 7'), win.progress.kicker.text()
         assert win.progress.bar.value() == 630
         assert win.progress.clock.text().startswith('Decorrido'), win.progress.clock.text()
