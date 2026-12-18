@@ -40,7 +40,7 @@ def _audio_section(doc, diagnostic):
 def save_document(path, video, text, blocks, confidence, diagnostic, assessment=None):
     """Documento único: alertas, qualidade do áudio, texto revisado (se houver), texto corrido e versão com tempos."""
     doc = Document()
-    doc.add_heading('Transcrição da palestra', 0)
+    doc.add_heading('Transcrição', 0)
     doc.add_paragraph('Arquivo: ' + Path(video).name)
     revised = bool(assessment and assessment.get('origem') != 'local')
     if assessment:
@@ -61,12 +61,14 @@ def save_document(path, video, text, blocks, confidence, diagnostic, assessment=
         doc.add_paragraph('As amostras de áudio divergem ou foram inconclusivas. Confira a gravação e o diagnóstico antes de confiar no texto.')
     if diagnostic.get('analise_amostras', {}).get('janelas_se_sobrepoem'):
         doc.add_paragraph('A gravação é curta: as amostras se sobrepõem e não são independentes.')
-    sections = (['Texto revisado pela IA'] if revised else []) + ['Transcrição', 'Transcrição com marcações de tempo']
+    heading = ('Texto com revisão parcial' if assessment and assessment.get('blocos_incompletos')
+               else 'Texto revisado pela IA')
+    sections = ([heading] if revised else []) + ['Transcrição', 'Transcrição com marcações de tempo']
     doc.add_paragraph('Neste documento: ' + '; '.join(sections) + '.')
     _audio_section(doc, diagnostic)
     if revised:
         doc.add_page_break()
-        doc.add_heading('Texto revisado pela IA', level=1)
+        doc.add_heading(heading, level=1)
         if assessment['status'] == 'REPROVADA':
             doc.add_paragraph(assessment.get('alerta_documento') or 'Confira esta versão com o áudio antes de usá-la.')
         if assessment.get('trechos_atencao'):

@@ -457,7 +457,9 @@ class Dashboard(QWidget):
         if m.audio_mode:
             text = f"Tratamento: {m.audio_mode}" + (f" · {m.chosen_treatment}" if m.chosen_treatment else "")
             chips.append(chip(text, "neutral"))
-        if m.local_warning:
+        if m.incomplete_review:
+            chips.append(chip("Texto original preservado", "info"))
+        elif m.local_warning:
             chips.append(chip("Revisão online ignorada", "neutral"))
         elif m.review_provider:
             chips.append(chip(f"Revisão: {m.review_provider}", "info"))
@@ -480,8 +482,8 @@ class Dashboard(QWidget):
             out.append("Áudio original")
         if "transcribe" in keys or m.words:
             out.append("Fala transcrita")
-        if m.review_status and not m.local_warning:
-            out.append("Revisão incompleta" if m.incomplete_review else "Texto revisado")
+        if m.review_status and not m.local_warning and not m.incomplete_review:
+            out.append("Texto revisado")
         return out
 
     def _kpi(self, title: str, value: str, note: str, ring: tuple[float | None, str] | None = None, tip: str = ""):

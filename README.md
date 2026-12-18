@@ -8,11 +8,12 @@ A Dorinha transforma em texto vídeos e áudios em português de palestras, aula
 
 [**Baixar para Windows**](https://github.com/nataliatobiasdev/dorinha.mp3/releases/latest/download/Dorinha-Instalador.exe) · [Como usar](#como-usar) · [Revisão com IA](#revisão-com-ia-opcional)
 
-## Novidades da versão 0.4.1
+## Novidades da versão 0.4.2
 
-- **Nova mascote.** A Dorinha tem olhos verdes, patinhas e bigodes em forma de ondas sonoras. Ela pisca, mexe as orelhas e muda de expressão suavemente.
-- **Confirmações mais legíveis.** As janelas de fechamento, interrupção, exclusão e envio para revisão usam texto escuro sobre fundo claro, inclusive no tema escuro do Windows. Pressione **Esc** para cancelar.
-- **Resumo antes dos arquivos.** Veja a duração, a contagem de palavras e os alertas logo ao abrir uma transcrição.
+- **Transcrição preservada.** Frases suspeitas são mantidas para conferência. A comparação de tratamentos agora usa o áudio correto e, se falhar, informa que o modo automático foi usado.
+- **Revisão mais segura.** Divergências grandes, alterações de números ou negações mantêm o trecho original e sinalizam revisão incompleta. Confira sempre o resultado com o áudio.
+- **Interrupção e arquivos.** A interrupção é registrada, os documentos são gravados com proteção da versão anterior e o histórico permite remover uma demanda da lista sem apagar os arquivos.
+- **Resumo fiel.** O painel distingue áudio original e tratado, apresenta avisos e indica quando a cobertura da fala é uma estimativa disponível.
 
 ## Baixar
 
@@ -89,15 +90,16 @@ Cada transcrição vira uma **demanda**: uma pasta própria, com data e nome do 
   - **Aprovada**: a revisão não encontrou problemas.
   - **Com ressalvas**: há trechos para conferir com o áudio.
   - **Confira o áudio**: a transcrição pode estar comprometida. Se a revisão online foi concluída, o texto revisado também fica disponível.
+  - **Revisão incompleta**: um ou mais trechos retornaram com diferenças importantes. A Dorinha preservou o texto original desses trechos.
 - **Arquivos** principais: o documento Word, o texto revisado, o texto corrido, o texto com marcações de tempo e o áudio tratado.
 - **Resumo e detalhes da transcrição** mostram os dados registrados durante o processamento.
   - duração do áudio, total de palavras e etapas concluídas,
-  - quanto da fala detectada virou texto, a confiança média do Whisper, o ritmo da fala (palavras por minuto) e a velocidade da transcrição,
+  - uma estimativa de cobertura da fala quando há dados suficientes, a confiança média do Whisper, o ritmo da fala e a velocidade da transcrição,
   - um gráfico da confiança minuto a minuto, com os minutos de menor confiança marcados em rosa (passe o mouse para ver cada minuto),
   - problemas de áudio identificados e filtros aplicados,
   - a nota da revisão da IA e os primeiros trechos marcados para conferir.
   A Dorinha sorri quando a transcrição termina sem alertas. Ela fica atenta quando há ressalvas ou minutos com baixa confiança e preocupada em caso de erro. O painel de erro mostra a causa e orienta como tentar novamente. Consulte `erro.txt` para ver os detalhes. Uma transcrição que você interrompeu não conta como erro. A confiança do Whisper é um indicador para comparar trechos, não uma porcentagem de acerto.
-- **Detalhes técnicos**: o diagnóstico do áudio, as amostras de cinco pontos da gravação, a confiança por segmento, a avaliação da IA e os tempos de cada etapa.
+- **Detalhes técnicos**: o diagnóstico do áudio, até cinco amostras distintas da gravação, a confiança por segmento, a avaliação da IA e os tempos de cada etapa.
 - Botões **Abrir documento** e **Abrir pasta**.
 
 ![Resumo com trechos para conferir](docs/screens/5-demanda-ressalvas.png)
@@ -109,6 +111,8 @@ Cada transcrição vira uma **demanda**: uma pasta própria, com data e nome do 
 
 ![Alerta para conferir o áudio](docs/screens/6-demanda-reprovada.png)
 
+![Revisão incompleta com texto original preservado](docs/screens/8-revisao-incompleta.png)
+
 </details>
 
 ### Barra lateral
@@ -116,12 +120,12 @@ Cada transcrição vira uma **demanda**: uma pasta própria, com data e nome do 
 - **Nova transcrição** volta ao formulário.
 - **Recentes** lista as demandas da pasta escolhida em "Salvar em". As mais novas ficam no topo.
 - **Abrir outra demanda** abre uma demanda que está em outra pasta.
-- **Gerenciar** (ao lado de Recentes) mostra uma lixeira em cada demanda. Excluir pede confirmação e manda a pasta para a Lixeira do Windows, de onde dá para restaurar.
+- **Gerenciar** mostra duas ações em cada demanda. O **×** remove a entrada dos recentes e mantém os arquivos. A lixeira solicita confirmação e move a pasta inteira para a Lixeira do Windows quando a operação pode ser realizada com segurança. Pastas com arquivos adicionais ou redirecionamentos são preservadas.
 - Durante a transcrição, **Interromper** para a tarefa no próximo ponto seguro e mantém os arquivos já salvos. Fechar a janela pelo X pede confirmação.
 
 ## Texto corrido (sempre, no computador)
 
-Toda transcrição gera `transcricao.txt` e `transcricao.docx` em **texto corrido**: os trechos do Whisper são unidos, os parágrafos abrem nas pausas longas, espaços, maiúsculas e pontuação são acertados, gaguejos como "é é" saem e frases que o Whisper inventa em silêncio ("Legendas pela comunidade Amara.org") são descartadas. Nenhuma palavra é trocada. O arquivo `transcricao_original.txt` guarda a saída bruta, um trecho por linha.
+Toda transcrição gera `transcricao.txt` e `transcricao.docx` em **texto corrido**. Os trechos são unidos, com parágrafos em pausas longas e ajustes de espaçamento, maiúsculas, pontuação e repetições. Frases suspeitas de terem sido geradas em silêncio são preservadas e sinalizadas para conferência. O arquivo `transcricao_original.txt` guarda a saída bruta, um trecho por linha.
 
 ## Versão com marcações de tempo
 
@@ -134,10 +138,10 @@ No formulário, **Tratamento do áudio** tem três opções:
 | Opção | O que faz |
 |---|---|
 | **Automático** (padrão) | Mede a gravação e aplica só os filtros indicados. |
-| **Testar e escolher** | Monta tratamentos candidatos, aplica cada um em três trechos de 20 s, transcreve com o mesmo modelo Whisper e fica com o que ele entende melhor. Leva alguns minutos a mais. |
+| **Testar e escolher** | Compara tratamentos em até três trechos de 20 s usando o mesmo modelo Whisper. Se a comparação falhar, informa que usou o modo automático. Leva alguns minutos a mais. |
 | **Desligado** | Transcreve o áudio como veio do arquivo. |
 
-**O que é medido** (em `diagnostico_audio.json`): canais (detecta canal mudo e fase invertida, que apagariam a voz ao juntar os canais), sonoridade integrada, faixa de sonoridade e pico real, clipping, deslocamento DC, piso de ruído e contraste com a fala, zumbido da rede elétrica (50/60 Hz), ruído grave, voz abafada (energia acima de 1 kHz), largura de banda, variação de volume entre falantes e definição das sílabas (indício de eco ou ruído constante). Cinco amostras de 15 s (0, 25, 50, 75 e 100% da gravação) confirmam os indícios.
+**O que é medido** (em `diagnostico_audio.json`): canais, sonoridade, distorção, ruído, zumbido, largura de banda e indícios de voz abafada ou pouco nítida. Até cinco amostras de 15 s ajudam a comparar pontos da gravação. Em arquivos curtos, amostras idênticas são analisadas uma vez.
 
 **Tratamentos possíveis**, sempre com o motivo registrado: escolha do canal, passa-altas (70 ou 100 Hz), filtros contra zumbido, recuperação de clipping, redução de ruído com intensidade ajustada ao contraste, realce da faixa das consoantes, nivelamento dinâmico entre falantes, normalização para -18 LUFS e limitador. O resumo também vai para os documentos Word.
 
@@ -146,6 +150,8 @@ Eco da sala não tem remoção confiável sem IA de áudio; ele só é sinalizad
 ## Revisão com IA (opcional)
 
 A revisão vem **desligada**. Ligada, a Dorinha envia **a transcrição e dados técnicos de qualidade** (como indicadores de confiança e filtros aplicados) para a IA escolhida, que corrige pontuação e grafia, organiza os parágrafos, aponta trechos sem coesão e dá o selo de qualidade. Antes de enviar, a Dorinha pede a sua confirmação. Cada aba tem um botão **Como configurar** com o passo a passo.
+
+A Dorinha verifica sinais de divergência entre cada resposta e o texto enviado. Quando encontra diferenças importantes, mantém o trecho original e marca a revisão como incompleta. Essa verificação não garante fidelidade, então confira a gravação.
 
 - **Gemini (primeira aba):** grátis e sem cartão, pelo [Google AI Studio](https://aistudio.google.com/apikey). O plano gratuito tem limites por minuto e por dia, por projeto. A cota diária renova à meia-noite do horário do Pacífico. Seus limites aparecem em [aistudio.google.com/rate-limit](https://aistudio.google.com/rate-limit). Ao bater o limite por minuto, a Dorinha espera e tenta de novo. No plano gratuito, o Google pode usar o texto enviado para melhorar os produtos dele.
 - **DeepSeek:** pago por uso, com saldo pré-pago (detalhes abaixo).
@@ -193,12 +199,12 @@ O custo é baixo: uma palestra de uma hora costuma custar alguns centavos de dó
 | `transcricao.txt` | Texto corrido, em parágrafos, normalizado no computador |
 | `transcricao_com_tempos.txt` | Transcrição em blocos com marcações de tempo `[mm:ss]` |
 | `transcricao_original.txt` | Texto bruto do Whisper, um trecho por linha |
-| `texto_normalizado.txt` | Texto devolvido pela revisão online, inclusive quando há alertas. Ausente se a revisão foi desativada, ignorada ou falhou antes de devolver o texto. |
+| `texto_normalizado.txt` | Texto após a revisão, com trechos locais preservados quando a revisão é incompleta. Ausente se a revisão foi desativada, ignorada ou falhou antes de devolver o texto. |
 | `audio_original.wav` | Áudio extraído do vídeo |
 | `audio_melhorado.wav` | Áudio tratado. Só existe quando algum tratamento foi aplicado; sem tratamento, a transcrição usa o áudio extraído. |
-| `amostras/` | Trechos de até 15 s em cinco pontos da gravação |
+| `amostras/` | Até cinco trechos distintos de até 15 s da gravação |
 | `diagnostico_audio.json`, `segmentos.jsonl`, `confianca_transcricao.json`, `avaliacao_qualidade.json`, `tempos_processamento.json` | Detalhes técnicos |
-| `demanda.json` | Resumo da demanda. Guarda o caminho do vídeo, mas não copia o vídeo. |
+| `demanda.json` | Resumo da demanda, com nome do arquivo e opções escolhidas. O vídeo não é copiado. Demandas antigas podem guardar o caminho original. |
 
 Os arquivos WAV não são comprimidos e podem ficar grandes. Se você não precisar deles, pode apagá-los depois.
 
@@ -208,10 +214,10 @@ Demandas feitas antes da versão 0.3.2 podem ter também `transcricao_e_avaliaca
 
 - **Confira sempre com o áudio.** A transcrição pode ter erros, omissões ou dados sensíveis. O selo de qualidade é uma sugestão, não uma garantia.
 - **GPU NVIDIA:** se houver uma placa compatível com CUDA, a Dorinha usa a GPU. Se ela falhar, a Dorinha continua na CPU sem perder o que já transcreveu.
-- **Modelos:** ficam em `%LOCALAPPDATA%\Dorinha\modelos`, como arquivos comuns. Um modelo que já estava no cache do Hugging Face é reaproveitado sem baixar de novo. Se o arquivo do modelo não abrir (erro "Unable to open file 'model.bin'"), a Dorinha apaga esse modelo e baixa de novo uma vez.
+- **Modelos:** ficam em `%LOCALAPPDATA%\Dorinha\modelos`. Um modelo no cache do Hugging Face pode ser reaproveitado. Se houver falha persistente de abertura, a Dorinha prepara outra cópia antes de substituir a existente.
 - **Se algo falhar,** o arquivo `erro.txt` na pasta da demanda traz os detalhes técnicos.
 - **Áudio fraco, abafado ou com ruído:** veja [Tratamento do áudio](#tratamento-do-áudio). Para gravações difíceis, o que mais ajuda é o modelo `large-v3` ou `large-v3-turbo`. Eco e voz robotizada não são removidos, só sinalizados.
-- **Parte da fala sem texto:** se menos de 80% da fala detectada virar texto, o documento avisa. Confira esses trechos no áudio usando a versão com marcações de tempo.
+- **Parte da fala sem texto:** uma estimativa de cobertura abaixo de 80% gera aviso. Essa estimativa pode estar indisponível. Confira a gravação usando a versão com marcações de tempo.
 - **Texto muito repetitivo ou com confiança muito baixa:** a Dorinha pula a revisão online, sem custo, e entrega o texto bruto com um aviso.
 - Se a revisão falhar, a transcrição e os áudios continuam na pasta da demanda.
 
@@ -220,11 +226,11 @@ Demandas feitas antes da versão 0.3.2 podem ter também `transcricao_e_avaliaca
 <details>
 <summary>Rodar do código-fonte, testes e compilação</summary>
 
-O projeto usa Python 3.11 e PySide6 (Qt Widgets). A interface fica em `dorinha_ui/` (design system em `docs/DESIGN_SYSTEM.md`). O processamento fica em `pipeline.py`, `adaptive_audio.py`, `quality_gate.py` e `model_runtime.py`.
+O projeto usa Python 3.12 e PySide6 (Qt Widgets). A interface fica em `dorinha_ui/` (design system em `docs/DESIGN_SYSTEM.md`). O processamento fica em `pipeline.py`, `adaptive_audio.py`, `quality_gate.py` e `model_runtime.py`.
 
 ```powershell
-py -3.11 -m venv .venv
-.venv\Scripts\python.exe -m pip install -r requirements.txt
+py -3.12 -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt -c requirements-windows.lock
 .venv\Scripts\python.exe app.py
 ```
 

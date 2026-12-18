@@ -188,6 +188,7 @@ class DemandView(QWidget):
             set_prop(self.quality, "chip", kind)
             self.quality.show()
             msg = d.quality_note or message
+            self.banner.setTextFormat(Qt.PlainText)
             self.banner.setText(msg)
             set_prop(self.banner, "tone", kind)
             self.banner.setVisible(d.quality != "APROVADA")

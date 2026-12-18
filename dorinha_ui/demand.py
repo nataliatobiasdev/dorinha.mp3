@@ -96,14 +96,18 @@ def load(folder: str | Path) -> Demand:
     except (OSError, ValueError, KeyError, TypeError):
         pass
     quality = note = None
+    incomplete = False
     try:
         a = json.loads((folder / "avaliacao_qualidade.json").read_text(encoding="utf-8"))
         quality = a.get("status") if a.get("status") in QUALITY else None
         note = a.get("alerta_documento") or None
+        incomplete = bool(a.get("blocos_incompletos"))
     except (OSError, ValueError, AttributeError):
         pass
     files = []
     for name, label, group in FILES:
+        if incomplete and name == "texto_normalizado.txt":
+            label = "Texto com revisão parcial"
         path = folder / name
         exists = path.exists()
         if name in LEGACY and not exists:

@@ -10,11 +10,12 @@ Dorinha is a free Windows app that turns videos and audio recordings of lectures
 
 [**Download for Windows**](https://github.com/nataliatobiasdev/dorinha.mp3/releases/latest/download/Dorinha-Instalador.exe) · [How to use](#how-to-use) · [AI review](#ai-review-area-optional)
 
-## What’s new in 0.4.1
+## What’s new in 0.4.2
 
-- **A new look for Dorinha.** She has green eyes, tiny paws and sound-wave whiskers. She blinks, perks up her ears and changes expression smoothly.
-- **Clearer confirmations.** Dialogs for closing, stopping, deleting and sending text for review use dark text on a light background, even in Windows dark mode. Press **Esc** to cancel.
-- **Summary above the files.** See the duration, word count and any warnings as soon as you open a transcript.
+- **Speech preserved.** Suspect phrases remain available for checking. Treatment comparison uses the correct audio and reports any fallback to automatic treatment.
+- **Safer review.** Large changes, altered numbers or negations keep the original passage and mark the review incomplete. Always check the result against the audio.
+- **Stopping and files.** Interrupted jobs retain their status, document writes protect the previous version, and entries can be removed from recent jobs without deleting files.
+- **Clearer results.** The dashboard distinguishes original and treated audio, displays warnings, and labels speech coverage as an estimate when available.
 
 ## Download
 
@@ -91,15 +92,16 @@ Each transcription becomes a **demand**: its own folder, named with the date and
   - **Aprovada** (approved): the review found no problems.
   - **Com ressalvas** (with caveats): some parts should be checked against the audio.
   - **Confira o áudio** (check the audio): the transcript may be unreliable. If the online review finished, the revised text is also available.
+  - **Revisão incompleta** (incomplete review): one or more returned passages had major differences. Dorinha preserved those passages from the original text.
 - The main **files**: the Word document, the revised text, the flowing text, the timestamped text and the processed audio.
 - **Summary and transcription details** show the information recorded during processing.
   - audio length, word count and completed steps,
-  - how much of the detected speech became text, Whisper's average confidence, the speaking pace (words per minute) and the transcription speed;
+  - an estimated speech coverage when sufficient data is available, Whisper's average confidence, speaking pace and transcription speed;
   - a minute-by-minute confidence chart, with the minutes worth a listen marked in pink (hover to see each minute);
   - what Dorinha noticed in the audio and what she did about it;
   - the AI review score and the first passages flagged for checking.
   Dorinha smiles when the job finishes without warnings. She looks attentive when the review flags a passage or confidence is low, and concerned when a job fails. The error panel explains the problem and how to retry. See `erro.txt` for details. A transcription you stopped does not count as an error. Whisper's confidence is an indicator for comparing passages, not an accuracy percentage.
-- **Detalhes técnicos** (technical details): the audio diagnosis, samples from five points of the recording, confidence per segment, the AI assessment and the time each step took.
+- **Detalhes técnicos** (technical details): the audio diagnosis, up to five distinct samples, confidence per segment, the AI assessment and the time each step took.
 - **Abrir documento** (open document) and **Abrir pasta** (open folder) buttons.
 
 ![Summary with passages to check](docs/screens/5-demanda-ressalvas.png)
@@ -111,6 +113,8 @@ Each transcription becomes a **demand**: its own folder, named with the date and
 
 ![Result flagged for an audio check](docs/screens/6-demanda-reprovada.png)
 
+![Incomplete review with original text preserved](docs/screens/8-revisao-incompleta.png)
+
 </details>
 
 ### Sidebar
@@ -118,12 +122,12 @@ Each transcription becomes a **demand**: its own folder, named with the date and
 - **Nova transcrição** (new transcription) goes back to the form.
 - **Recentes** (recent) lists the demands in the "Salvar em" folder, newest first.
 - **Abrir outra demanda** (open another demand) opens a demand stored in another folder.
-- **Gerenciar** (manage), next to Recentes, shows a trash button on each demand. Deleting asks for confirmation and moves the folder to the Windows Recycle Bin, where you can restore it.
+- **Gerenciar** (manage) shows two actions on each demand. The **×** removes it from the recent list and keeps the files. The trash button asks for confirmation and moves the whole folder to the Windows Recycle Bin when that can be done safely. Folders containing extra files or redirects are preserved.
 - While transcribing, **Interromper** (stop) ends the job at the next safe point and keeps the files already saved. Closing the window with the X asks for confirmation.
 
 ## Flowing text (always, on your computer)
 
-Every transcript produces `transcricao.txt` and `transcricao.docx` as **flowing text**: Whisper's segments are joined, paragraphs start at long pauses, spacing, capitals and punctuation are fixed, stutters like "é é" are removed, and phrases Whisper makes up during silence ("Legendas pela comunidade Amara.org") are dropped. No word is replaced. `transcricao_original.txt` keeps the raw output, one segment per line.
+Every transcript produces `transcricao.txt` and `transcricao.docx` as **flowing text**. Segments are joined with paragraphs at long pauses and adjustments to spacing, capitalization, punctuation and repeated words. Phrases suspected of being generated during silence are retained and flagged for checking. `transcricao_original.txt` keeps the raw output, one segment per line.
 
 ## Timestamped version
 
@@ -137,12 +141,12 @@ Each demand also has `transcricao_com_tempos.txt`, and the same version is at th
 | `transcricao.txt` | Flowing text in paragraphs, normalized on your computer |
 | `transcricao_com_tempos.txt` | Transcript in blocks with `[mm:ss]` timestamps |
 | `transcricao_original.txt` | Raw Whisper output, one segment per line |
-| `texto_normalizado.txt` | Text returned by the online review, including flagged results. Absent if review was off, skipped or failed before returning text. |
+| `texto_normalizado.txt` | Text after review, with original passages preserved when the review is incomplete. Absent if review was off, skipped or failed before returning text. |
 | `audio_original.wav` | Audio extracted from the video |
 | `audio_melhorado.wav` | Treated audio. Only when a treatment was applied; otherwise the extracted audio is transcribed. |
-| `amostras/` | Clips of up to 15 s from five points in the recording |
+| `amostras/` | Up to five distinct clips, each up to 15 s |
 | `diagnostico_audio.json`, `segmentos.jsonl`, `confianca_transcricao.json`, `avaliacao_qualidade.json`, `tempos_processamento.json` | Technical details |
-| `demanda.json` | Demand summary. Stores the video path but doesn't copy the video. |
+| `demanda.json` | Demand summary with the filename and selected options. The video is not copied. Older demands may contain the original path. |
 
 Demands made before version 0.3.2 may also have `transcricao_e_avaliacao.docx` and `transcricao_com_tempos.docx`. That content is now all in `transcricao.docx`.
 
@@ -153,10 +157,10 @@ Demands made before version 0.3.2 may also have `transcricao_e_avaliacao.docx` a
 | Mode | What it does |
 |---|---|
 | **Automático** (automatic, default) | Measures the recording and applies only the filters it needs. |
-| **Testar e escolher** (test and choose) | Builds candidate treatments, applies each to three hard 20 s passages, transcribes them with the same Whisper model and keeps the one Whisper understands best. Takes a few extra minutes. |
+| **Testar e escolher** (test and choose) | Compares treatments on up to three 20 s passages using the same Whisper model. If comparison fails, it reports the fallback to automatic treatment. Takes a few extra minutes. |
 | **Desligado** (off) | Transcribes the audio as it came from the file. |
 
-**What is measured** (in `diagnostico_audio.json`): channels (detects a silent channel or inverted phase, which would erase the voice when mixing to mono), integrated loudness, loudness range and true peak, clipping, DC offset, noise floor and contrast with speech, mains hum (50/60 Hz), low rumble, muffled voice (energy above 1 kHz), bandwidth, loudness differences between speakers and syllable definition (a hint of room echo or constant noise). Five 15 s samples (at 0, 25, 50, 75 and 100% of the recording) confirm the findings.
+**What is measured** (in `diagnostico_audio.json`): channels, loudness, clipping, noise, hum, bandwidth and signs of muffled or unclear speech. Up to five 15 s samples help compare points in the recording. Identical samples in short files are analyzed once.
 
 **Possible treatments**, each with its reason recorded: channel choice, high-pass (70 or 100 Hz), hum notch filters, clipping repair, noise reduction tuned to the contrast, consonant-band boost, dynamic levelling between speakers, normalization to -18 LUFS and a limiter. The summary also goes into the Word documents.
 
@@ -165,6 +169,8 @@ Room echo cannot be removed reliably without an audio AI model; it is only flagg
 ## AI review area (optional)
 
 The review is **off by default**. When it is on, Dorinha sends **the transcript and technical quality data** (such as confidence indicators and audio filters) to the AI you pick. It fixes punctuation and spelling, organizes paragraphs, flags passages that don't make sense and gives the quality badge. Dorinha asks you to confirm before sending anything. Each tab has a **Como configurar** (how to set up) button with a step-by-step guide.
+
+Dorinha checks each response for signs of substantial differences from the submitted text. When it finds them, it preserves the original passage and marks the review incomplete. This check cannot guarantee fidelity, so listen to the recording as well.
 
 - **Gemini (first tab):** free, no credit card, through [Google AI Studio](https://aistudio.google.com/apikey). The free tier has per-minute and per-day limits, per project. The daily quota resets at midnight Pacific time. See your limits at [aistudio.google.com/rate-limit](https://aistudio.google.com/rate-limit). When the per-minute limit is hit, Dorinha waits and retries. On the free tier, Google may use the text you send to improve its products.
 - **DeepSeek:** pay as you go, with a prepaid balance (details below).
@@ -208,10 +214,10 @@ The cost is low: a one-hour lecture usually costs a few US cents. See current pr
 
 - **Always check against the audio.** The transcript may have errors, omissions or sensitive data. The quality badge is a suggestion, not a guarantee.
 - **NVIDIA GPU:** if there is a CUDA-capable card, Dorinha uses the GPU. If the GPU fails, it carries on on the CPU without losing what it already transcribed.
-- **Models** are stored in `%LOCALAPPDATA%\Dorinha\modelos` as regular files. A model already in the Hugging Face cache is reused without downloading it again. If the model file can't be opened ("Unable to open file 'model.bin'"), Dorinha deletes that model and downloads it again once.
+- **Models** are stored in `%LOCALAPPDATA%\Dorinha\modelos`. A model already in the Hugging Face cache can be reused. If a file repeatedly fails to open, Dorinha prepares a replacement before replacing the existing copy.
 - **If something fails,** the `erro.txt` file in the demand folder has the technical details.
 - **Weak, muffled or noisy audio:** see [Audio treatment](#audio-treatment). For hard recordings, the `large-v3` or `large-v3-turbo` model helps most. Echo and robotic voice are flagged, not removed.
-- **Part of the speech has no text:** if less than 80% of the detected speech becomes text, the document warns you. Check those passages in the audio using the timestamped version.
+- **Part of the speech has no text:** an estimated coverage below 80% produces a warning. The estimate may be unavailable. Check the recording using the timestamped version.
 - **Very repetitive text or very low confidence:** Dorinha skips the online review, at no cost, and delivers the raw text with a warning.
 - WAV files are uncompressed and can get large. You can delete them afterwards if you don't need them.
 
@@ -220,11 +226,11 @@ The cost is low: a one-hour lecture usually costs a few US cents. See current pr
 <details>
 <summary>Run from source, tests and build</summary>
 
-The project uses Python 3.11 and PySide6 (Qt Widgets). The UI lives in `dorinha_ui/` (design system in `docs/DESIGN_SYSTEM.md`). Processing lives in `pipeline.py`, `adaptive_audio.py`, `quality_gate.py` and `model_runtime.py`.
+The project uses Python 3.12 and PySide6 (Qt Widgets). The UI lives in `dorinha_ui/` (design system in `docs/DESIGN_SYSTEM.md`). Processing lives in `pipeline.py`, `adaptive_audio.py`, `quality_gate.py` and `model_runtime.py`.
 
 ```powershell
-py -3.11 -m venv .venv
-.venv\Scripts\python.exe -m pip install -r requirements.txt
+py -3.12 -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt -c requirements-windows.lock
 .venv\Scripts\python.exe app.py
 ```
 

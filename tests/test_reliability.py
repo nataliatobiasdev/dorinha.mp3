@@ -133,6 +133,20 @@ class Reliability(unittest.TestCase):
             self.assertEqual(result['texto_normalizado'], original.strip())
             self.assertIsNone(result['score_coesao'])
 
+    def test_incomplete_review_is_never_presented_as_a_completed_review(self):
+        self.ask.side_effect = None
+        self.ask.return_value = (json.dumps({'status':'APROVADA', 'score_coesao':10,
+                                             'texto_normalizado':'Ok.'}), True)
+        job = self.job(review=True)
+        stats = metrics.load(job)
+        self.assertTrue(stats.incomplete_review)
+        self.assertNotIn('Texto revisado', Dashboard._achievements(stats))
+        self.assertNotIn('Revisão incompleta', Dashboard._achievements(stats))
+        self.assertIn('Texto com revisão parcial', [f.label for f in demand.load(job).files])
+        doc = Document(job / 'transcricao.docx')
+        self.assertIn('Texto com revisão parcial', [p.text for p in doc.paragraphs])
+        self.assertIn(SENTENCE, (job / 'texto_normalizado.txt').read_text(encoding='utf8'))
+
     def test_invalid_response_does_not_leak_and_local_document_survives(self):
         self.ask.side_effect = None
         self.ask.return_value = ('private-marker', True)
