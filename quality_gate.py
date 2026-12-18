@@ -126,6 +126,10 @@ class ReviewError(ValueError):
     """Erro com mensagem pronta para a pessoa usuária."""
 
 
+class ReviewUnavailable(ReviewError):
+    """O serviço de revisão continuou indisponível após as tentativas."""
+
+
 def _status_error(provider, response):
     code = getattr(response, 'status_code', 200)
     if code < 400:
@@ -136,7 +140,7 @@ def _status_error(provider, response):
         body = ''
     label = PROVIDERS[provider]['label']
     if code in (401, 403):
-        return ReviewError(f'O {label} recusou a chave da API. Confira a chave na seção Revisão com IA.')
+        return ReviewError(f'O {label} não autorizou o acesso. Confira a chave e as permissões do modelo na seção Revisão com IA.')
     if code == 402:
         return ReviewError('O DeepSeek não tem saldo para esta revisão. Adicione créditos em platform.deepseek.com.')
     if code == 404:
@@ -162,9 +166,18 @@ def _post(session, provider, url, retry_wait, **kwargs):
                 wait = float(response.headers.get('Retry-After', ''))
             except (TypeError, ValueError, AttributeError):
                 wait = 8 * 2 ** attempt
-            retry_wait(min(max(wait, 1), 65), attempt + 1)
+            retry_wait(min(max(wait, 1), 65), attempt + 1, code)
             continue
-        response.raise_for_status()
+        if code in (500, 502, 503, 504):
+            label = PROVIDERS[provider]['label']
+            raise ReviewUnavailable(f'O {label} está temporariamente indisponível. '
+                                    'Tente revisar novamente mais tarde.')
+        if code == 429:
+            raise ReviewError(f'O {PROVIDERS[provider]["label"]} atingiu o limite de solicitações. Tente novamente mais tarde.')
+        try:
+            response.raise_for_status()
+        except requests.RequestException:
+            raise ReviewError(f'O {PROVIDERS[provider]["label"]} não conseguiu concluir a revisão. Tente novamente mais tarde.') from None
         return response
     raise ReviewError('O provedor continuou sobrecarregado depois de várias tentativas.')
 
@@ -269,8 +282,9 @@ def normalize(text, key, progress, metadata, provider='gemini', model=None):
         for index, piece in enumerate(pieces, 1):
             done = f'{index - 1} de {len(pieces)} trechos concluídos'
             progress({'stage': 'review', 'action': f'Avaliando trecho {index} de {len(pieces)} com {label}.', 'fraction': (index - 1) / len(pieces), 'detail': done})
-            def retry_wait(seconds, attempt):
-                progress({'stage': 'review', 'action': f'{label} pediu uma pausa (limite por minuto). Nova tentativa {attempt} em {int(seconds)} s.',
+            def retry_wait(seconds, attempt, code=429):
+                reason = 'pediu uma pausa (limite por minuto)' if code == 429 else 'está temporariamente indisponível'
+                progress({'stage': 'review', 'action': f'{label} {reason}. Nova tentativa {attempt} em {int(seconds)} s.',
                           'fraction': (index - 1) / len(pieces), 'detail': done})
                 pause(seconds)
             payload = {'metadados_tecnicos': metadata, 'transcricao': piece}
@@ -279,7 +293,14 @@ def normalize(text, key, progress, metadata, provider='gemini', model=None):
             request = json.dumps(payload, ensure_ascii=False, separators=(',', ':'))
             for attempt in range(INVALID_RETRIES + 1):
                 checkpoint()
-                content, complete = _ask(session, provider, key, model, request, retry_wait)
+                try:
+                    content, complete = _ask(session, provider, key, model, request, retry_wait)
+                except requests.Timeout:
+                    raise ReviewError(f'O {label} demorou para responder. Confira sua conexão e tente novamente.') from None
+                except requests.ConnectionError:
+                    raise ReviewError(f'Não foi possível conectar ao {label}. Confira sua conexão e tente novamente.') from None
+                except requests.RequestException:
+                    raise ReviewError(f'Não foi possível concluir a revisão com {label}. Tente novamente mais tarde.') from None
                 checkpoint()
                 try:
                     if not complete:

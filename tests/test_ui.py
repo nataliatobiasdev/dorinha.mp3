@@ -210,6 +210,29 @@ class ConfirmationTest(unittest.TestCase):
 
 
 class ControllerTest(unittest.TestCase):
+    def test_retry_review_uses_saved_job_after_confirmation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = make_demand(tmp, review=True)
+            (folder / 'transcricao.txt').write_text('Uma transcrição.', encoding='utf-8')
+            (folder / 'tempos_processamento.json').write_text(json.dumps({'status': 'falhou'}), encoding='utf-8')
+            called = []
+            def retry(path, key, provider, model, progress, job_created):
+                called.append((path, key, provider))
+                job_created(path)
+                return Path(path)
+            with patch.object(ui_main.credentials, 'load_key', return_value='chave'), \
+                 patch('pipeline.retry_review', side_effect=retry), \
+                 patch.object(ui_main.Controller, 'confirm_review', return_value=True) as confirm:
+                win = ui_main.MainWindow(ui_main.STEPS, default_out_dir=tmp)
+                ctrl = ui_main.Controller(win)
+                win.open_demand(str(folder))
+                self.assertFalse(win.demand_view.retry_review.isHidden())
+                win.demand_view.retry_review.click()
+                self.assertTrue(wait_until(lambda: bool(called) and ctrl.thread is None))
+                self.assertEqual(called, [(str(folder), 'chave', 'gemini')])
+                confirm.assert_called_once_with('gemini', retry=True)
+                win.close()
+
     def test_full_flow_with_fake_pipeline(self):
         with tempfile.TemporaryDirectory() as tmp:
             video = Path(tmp) / 'palestra.mp4'

@@ -261,6 +261,25 @@ class ProviderTest(unittest.TestCase):
         sleep.assert_called_once_with(2.0)
         self.assertTrue(any('pausa' in e['action'] for e in events))
 
+    def test_temporary_503_recovers_after_retry(self):
+        session = self.session(self.reply(503), self.gemini_ok())
+        events = []
+        with patch.object(quality_gate.requests, 'Session', return_value=session), \
+             patch.object(quality_gate, 'pause') as pause:
+            result = quality_gate.normalize('Texto.', 'k', events.append, {})
+        self.assertEqual(session.post.call_count, 2)
+        pause.assert_called_once_with(8)
+        self.assertTrue(any('temporariamente indisponível' in e['action'] for e in events))
+        self.assertEqual(result['provedor'], 'gemini')
+
+    def test_persistent_503_has_friendly_error(self):
+        session = self.session(*[self.reply(503) for _ in range(5)])
+        with patch.object(quality_gate.requests, 'Session', return_value=session), \
+             patch.object(quality_gate, 'pause'):
+            with self.assertRaisesRegex(quality_gate.ReviewUnavailable, 'temporariamente indisponível'):
+                quality_gate.normalize('Texto.', 'k', lambda _: None, {})
+        self.assertEqual(session.post.call_count, 5)
+
     def test_gemini_daily_quota_and_deepseek_balance_have_clear_messages(self):
         session = self.session(self.reply(429, text='GenerateRequestsPerDayPerProjectPerModel-FreeTier'))
         with patch.object(quality_gate.requests, 'Session', return_value=session, create=True):

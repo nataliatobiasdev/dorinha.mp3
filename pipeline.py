@@ -1,6 +1,7 @@
 """Pipeline local de extração, diagnóstico, transcrição e avaliação opcional."""
 import json
 import math
+import re
 import tempfile
 import wave
 from datetime import datetime
@@ -44,7 +45,10 @@ def save_document(path, video, text, blocks, confidence, diagnostic, assessment=
     doc.add_paragraph('Arquivo: ' + Path(video).name)
     revised = bool(assessment and assessment.get('origem') != 'local')
     if assessment:
-        doc.add_paragraph('Avaliação de coesão: ' + assessment['status'])
+        if assessment['status'] == 'REVISAO_INDISPONIVEL':
+            doc.add_paragraph(assessment['alerta_documento'])
+        else:
+            doc.add_paragraph('Avaliação de coesão: ' + assessment['status'])
         if assessment['status'] == 'REPROVADA':
             doc.add_heading('TRANSCRIÇÃO POTENCIALMENTE COMPROMETIDA — CONFIRA O ÁUDIO', level=1)
             origem = 'Motivo: '
@@ -131,7 +135,7 @@ def _run_job(video, folder, key, model, tracker, job_created, review, provider='
     tracker.job_folder = job
     manifest = {'versao': 2, 'id': job.name, 'criado_em': datetime.now().astimezone().isoformat(),
                 'video_original': Path(video).name, 'revisao_ia': review,
-                'provedor_revisao': provider if review else None,
+                'provedor_revisao': provider if review else None, 'modelo_revisao': provider_model if review else None,
                 'modelo_whisper': model, 'tratamento_audio': audio_mode}
     adaptive_audio.write_json(job / 'demanda.json', manifest)
     if job_created:
@@ -262,8 +266,20 @@ def _run_job(video, folder, key, model, tracker, job_created, review, provider='
             def review_progress(data):
                 tracker.emit('review', 'Verificando se o texto faz sentido e ajustando a pontuação.', fraction=data.get('fraction'))
             checkpoint()
-            assessment = quality_gate.normalize(flowing, key, review_progress, metadata,
-                                                provider=provider, model=provider_model)
+            try:
+                assessment = quality_gate.normalize(flowing, key, review_progress, metadata,
+                                                    provider=provider, model=provider_model)
+            except JobCancelled:
+                raise
+            except Exception as exc:
+                checkpoint()
+                detail = str(exc) if isinstance(exc, quality_gate.ReviewError) else 'Não foi possível concluir a revisão com IA. Tente novamente.'
+                message = detail + ' A transcrição foi salva sem revisão com IA.'
+                tracker.skip('review', message)
+                assessment = {'status': 'REVISAO_INDISPONIVEL', 'score_coesao': None,
+                              'origem': 'local', 'diagnostico_ia': message,
+                              'alerta_documento': message, 'texto_normalizado': flowing,
+                              'avaliacoes_por_trecho': []}
         checkpoint()
         adaptive_audio.write_json(job / 'avaliacao_qualidade.json', assessment)
         if assessment.get('origem') != 'local':
@@ -277,5 +293,85 @@ def _run_job(video, folder, key, model, tracker, job_created, review, provider='
         save_document(job / 'transcricao.docx', video, flowing, blocks, confidence, diagnostic)
     checkpoint()
     tracker.finish('Arquivos da demanda salvos.')
+    return job
+
+
+def retry_review(folder, key, provider, model, progress, job_created=None):
+    """Revisa texto salvo sem executar novamente a extração ou o Whisper."""
+    job = Path(folder)
+    manifest = json.loads((job / 'demanda.json').read_text(encoding='utf-8'))
+    flowing = (job / 'transcricao.txt').read_text(encoding='utf-8').strip()
+    if not flowing:
+        raise ValueError('A transcrição salva está vazia. Confira os arquivos da demanda.')
+    def optional_json(name, default):
+        try:
+            return json.loads((job / name).read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            return default
+    diagnostic = optional_json('diagnostico_audio.json', {})
+    confidence = optional_json('confianca_transcricao.json', {'avisos': []})
+    diagnostic.setdefault('falhas', [])
+    diagnostic.setdefault('tratamentos', [])
+    confidence.setdefault('avisos', [])
+    segments = []
+    try:
+        for line in (job / 'segmentos.jsonl').read_text(encoding='utf-8').splitlines():
+            item = json.loads(line)
+            if isinstance(item, dict) and 'texto' in item:
+                segments.append(item)
+    except (OSError, ValueError):
+        segments = []
+    blocks = text_normalizer.timestamped_paragraphs(segments) if segments else []
+    if not blocks:
+        try:
+            saved = (job / 'transcricao_com_tempos.txt').read_text(encoding='utf-8')
+            for match in re.finditer(r'(?ms)^\[(\d+(?::\d{2}){1,2})\]\s*(.*?)(?=^\[\d+(?::\d{2}){1,2}\]|\Z)', saved):
+                timestamp = 0
+                for part in match.group(1).split(':'):
+                    timestamp = timestamp * 60 + int(part)
+                if match.group(2).strip():
+                    blocks.append((timestamp, match.group(2).strip()))
+        except (OSError, UnicodeError):
+            pass
+    if not blocks:
+        raise ValueError('Não foi possível ler as marcações de tempo da demanda. O documento existente foi preservado.')
+    metadata = {'falhas_audio': diagnostic['falhas'], 'tratamentos_aplicados': diagnostic['tratamentos'],
+                'metricas_audio': {k: diagnostic.get(k) for k in ('lufs_integrado', 'fracao_clipping', 'contraste_energia_db', 'flatness_janelas_baixas')},
+                'amostras': diagnostic.get('analise_amostras', {}), 'confianca': confidence}
+    reason = quality_gate.local_rejection(flowing, segments)
+    tracker = ProgressTracker(progress, review=True)
+    for stage in ('extract', 'analyze', 'cleanup', 'volume', 'transcribe'):
+        tracker.states[stage] = 'pulado'
+    if job_created:
+        job_created(job)
+    tracker.emit('review', 'Preparando nova tentativa de revisão com IA.', fraction=0)
+    try:
+        if reason:
+            raise quality_gate.ReviewError(reason + ' A revisão online não foi enviada.')
+        assessment = quality_gate.normalize(flowing, key,
+            lambda data: tracker.emit('review', data['action'], fraction=data.get('fraction')),
+            metadata, provider=provider, model=model)
+    except JobCancelled:
+        raise
+    except Exception as exc:
+        checkpoint()
+        detail = str(exc) if isinstance(exc, quality_gate.ReviewError) else 'Não foi possível concluir a revisão com IA. Tente novamente.'
+        message = detail + ' A transcrição foi salva sem revisão com IA.'
+        tracker.skip('review', message)
+        assessment = {'status': 'REVISAO_INDISPONIVEL', 'score_coesao': None, 'origem': 'local',
+                      'diagnostico_ia': message, 'alerta_documento': message, 'texto_normalizado': flowing,
+                      'avaliacoes_por_trecho': []}
+    checkpoint()
+    tracker.emit('document', 'Atualizando o documento da transcrição.')
+    if assessment.get('origem') != 'local':
+        save_document(job / 'transcricao.docx', manifest.get('video_original', 'Áudio'), flowing, blocks,
+                      confidence, diagnostic, assessment)
+        save_text(job / 'texto_normalizado.txt', assessment['texto_normalizado'])
+    adaptive_audio.write_json(job / 'avaliacao_qualidade.json', assessment)
+    timing = optional_json('tempos_processamento.json', {})
+    timing['status'] = 'concluido'
+    timing.setdefault('estados', {})['review'] = 'pulado' if assessment.get('origem') == 'local' else 'concluido'
+    adaptive_audio.write_json(job / 'tempos_processamento.json', timing)
+    tracker.finish('Revisão finalizada.')
     return job
 

@@ -8,7 +8,12 @@ A Dorinha transforma em texto vídeos e áudios em português de palestras, aula
 
 [**Baixar para Windows**](https://github.com/nataliatobiasdev/dorinha.mp3/releases/latest/download/Dorinha-Instalador.exe) · [Como usar](#como-usar) · [Revisão com IA](#revisão-com-ia-opcional)
 
-## Novidades da versão 0.4.2
+## Novidades da versão 0.4.3
+
+- **Revisão recuperável.** Se a IA estiver indisponível ou ocorrer outro erro de revisão, a transcrição continua acessível. A demanda oferece uma nova tentativa usando o texto salvo, sem transcrever o áudio novamente.
+- **Mensagens mais claras.** A Dorinha explica erros conhecidos de acesso, conexão, limite de solicitações e indisponibilidade do provedor.
+
+### Novidades da versão 0.4.2
 
 - **Transcrição preservada.** Frases suspeitas são mantidas para conferência. A comparação de tratamentos agora usa o áudio correto e, se falhar, informa que o modo automático foi usado.
 - **Revisão mais segura.** Divergências grandes, alterações de números ou negações mantêm o trecho original e sinalizam revisão incompleta. Confira sempre o resultado com o áudio.
@@ -150,6 +155,10 @@ Eco da sala não tem remoção confiável sem IA de áudio; ele só é sinalizad
 ## Revisão com IA (opcional)
 
 A revisão vem **desligada**. Ligada, a Dorinha envia **a transcrição e dados técnicos de qualidade** (como indicadores de confiança e filtros aplicados) para a IA escolhida, que corrige pontuação e grafia, organiza os parágrafos, aponta trechos sem coesão e dá o selo de qualidade. Antes de enviar, a Dorinha pede a sua confirmação. Cada aba tem um botão **Como configurar** com o passo a passo.
+
+Se a revisão não puder ser concluída, a transcrição local continua disponível. A mensagem informa a causa conhecida e, na página da demanda, **Tentar revisão novamente** envia o texto salvo após sua confirmação. O áudio não é extraído nem transcrito novamente. Se o provedor estiver temporariamente indisponível, aguarde antes de tentar de novo.
+
+![Revisão indisponível com opção para tentar novamente](docs/screens/9-revisao-indisponivel.png)
 
 A Dorinha verifica sinais de divergência entre cada resposta e o texto enviado. Quando encontra diferenças importantes, mantém o trecho original e marca a revisão como incompleta. Essa verificação não garante fidelidade, então confira a gravação.
 

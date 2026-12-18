@@ -245,6 +245,10 @@ def load(folder: str | Path) -> Metrics:
         m.review_provider = {"gemini": "Gemini", "deepseek": "DeepSeek"}.get(review.get("provedor"), review.get("provedor"))
         m.review_model = review.get("modelo")
         m.attention = [a for a in review.get("trechos_atencao") or [] if isinstance(a, dict) and a.get("trecho")]
+    if (m.status == 'falhou' and m.words and isinstance(meta, dict) and meta.get('revisao_ia')
+            and m.error and '503' in m.error and 'generativelanguage.googleapis.com' in m.error):
+        m.review_status = 'REVISAO_INDISPONIVEL'
+        m.error = 'O Gemini está temporariamente indisponível. Tente revisar novamente mais tarde. A transcrição salva está disponível.'
     return m
 
 

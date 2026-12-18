@@ -90,6 +90,7 @@ class FileTile(QPushButton):
 
 class DemandView(QWidget):
     new_requested = Signal()
+    retry_review_requested = Signal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -148,8 +149,12 @@ class DemandView(QWidget):
         self.open_folder = glass_button("Abrir pasta")
         self.open_folder.clicked.connect(lambda: self.demand and open_path(self.demand.folder))
         self.open_doc = PrimaryButton("Abrir documento")
+        self.retry_review = glass_button("Tentar revisão novamente")
+        self.retry_review.setToolTip("Usa a transcrição salva, sem processar o áudio novamente.")
+        self.retry_review.clicked.connect(lambda: self.demand and self.retry_review_requested.emit(str(self.demand.folder)))
         self.open_doc.clicked.connect(lambda: self.demand and self.demand.main_document and open_path(self.demand.main_document.path))
         foot.addStretch(1)
+        foot.addWidget(self.retry_review)
         foot.addWidget(self.open_folder)
         foot.addWidget(self.open_doc)
         outer.addLayout(foot)
@@ -200,6 +205,8 @@ class DemandView(QWidget):
         main = [f for f in d.files if f.group == "main"]
         tech = [f for f in d.files if f.group == "tech"]
         stats = metrics.load(d.folder)
+        self.retry_review.setVisible(d.review and (d.folder / 'transcricao.txt').is_file()
+                                     and (stats.failed or stats.incomplete_review or d.quality == 'REVISAO_INDISPONIVEL'))
         self.dashboard = None
         if stats.status in ("interrompido", "em_andamento"):
             self.kicker.setText("INTERROMPIDA" if stats.status == "interrompido" else "TRANSCRIÇÃO INCOMPLETA")

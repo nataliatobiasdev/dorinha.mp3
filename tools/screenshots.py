@@ -89,6 +89,8 @@ def render(base):
            alerta_documento='A fala está pouco nítida em vários trechos. Confira o áudio antes de usar o texto.')
     result('8-revisao-incompleta', 'REPROVADA', blocos_incompletos=[1],
            alerta_documento='Revisão incompleta no trecho 1. Mantive o texto original para conferência.')
+    result('9-revisao-indisponivel', 'REVISAO_INDISPONIVEL', origem='local',
+           alerta_documento='O Gemini está temporariamente indisponível. Tente revisar novamente mais tarde. A transcrição foi salva sem revisão com IA.')
     segments = folder / 'segmentos.jsonl'
     lines = [json.loads(line) for line in segments.read_text(encoding='utf-8').splitlines()]
     segments.write_text('\n'.join(json.dumps(dict(item, avg_logprob=-.18)) for item in lines), encoding='utf-8')

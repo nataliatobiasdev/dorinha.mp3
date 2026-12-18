@@ -150,11 +150,83 @@ class Reliability(unittest.TestCase):
     def test_invalid_response_does_not_leak_and_local_document_survives(self):
         self.ask.side_effect = None
         self.ask.return_value = ('private-marker', True)
-        with self.assertRaises(quality_gate.ReviewError):
-            self.job(review=True)
-        job = demand.recent(self.root)[0].folder
-        self.assertNotIn('private-marker', (job/'erro.txt').read_text(encoding='utf8'))
+        job = self.job(review=True)
+        self.assertFalse((job/'erro.txt').exists())
+        self.assertNotIn('private-marker', (job/'avaliacao_qualidade.json').read_text(encoding='utf8'))
         self.assertTrue(Document(job/'transcricao.docx').paragraphs)
+
+    def test_retry_review_uses_saved_text_without_retranscribing(self):
+        self.ask.side_effect = quality_gate.ReviewUnavailable('Gemini indisponível. Tente novamente mais tarde.')
+        job = self.job(review=True)
+        original = (job / 'transcricao_original.txt').read_bytes()
+        self.ask.side_effect = None
+        text = (job / 'transcricao.txt').read_text(encoding='utf8')
+        self.ask.return_value = (json.dumps({'status': 'APROVADA', 'score_coesao': 9,
+                                             'texto_normalizado': text}), True)
+        with patch.object(model_runtime, 'get_model', side_effect=AssertionError('Não deve transcrever')), \
+             patch.object(adaptive_audio, 'extract', side_effect=AssertionError('Não deve extrair áudio')):
+            result = pipeline.retry_review(job, 'key', 'gemini', None, lambda _: None)
+        self.assertEqual(result, job)
+        self.assertEqual((job / 'transcricao_original.txt').read_bytes(), original)
+        self.assertIn(metrics.load(job).review_status, ('APROVADA', 'APROVADA_COM_RESSALVAS'))
+        self.assertIn(SENTENCE, (job / 'texto_normalizado.txt').read_text(encoding='utf8'))
+
+    def test_retry_failure_remains_available(self):
+        self.ask.side_effect = quality_gate.ReviewUnavailable('Gemini indisponível. Tente novamente mais tarde.')
+        job = self.job(review=True)
+        before = (job / 'transcricao.docx').read_bytes()
+        pipeline.retry_review(job, 'key', 'gemini', None, lambda _: None)
+        self.assertEqual((job / 'transcricao.docx').read_bytes(), before)
+        view = DemandView()
+        view.show_demand(demand.load(job))
+        self.assertFalse(view.retry_review.isHidden())
+        self.assertEqual(view.quality.text(), 'Revisão indisponível')
+
+    def test_legacy_503_explains_review_and_offers_retry(self):
+        job = self.job()
+        manifest = json.loads((job / 'demanda.json').read_text(encoding='utf8'))
+        manifest['revisao_ia'] = True
+        (job / 'demanda.json').write_text(json.dumps(manifest), encoding='utf8')
+        timing = json.loads((job / 'tempos_processamento.json').read_text(encoding='utf8'))
+        timing['status'] = 'falhou'
+        (job / 'tempos_processamento.json').write_text(json.dumps(timing), encoding='utf8')
+        (job / 'erro.txt').write_text('requests.exceptions.HTTPError: 503 Server Error for url: https://generativelanguage.googleapis.com/test', encoding='utf8')
+        stats = metrics.load(job)
+        self.assertEqual(stats.review_status, 'REVISAO_INDISPONIVEL')
+        self.assertIn('Gemini', stats.error)
+        self.assertNotIn('HTTPError', stats.error)
+        view = DemandView()
+        view.show_demand(demand.load(job))
+        self.assertFalse(view.retry_review.isHidden())
+        self.assertIn('Transcrição salva', [label.text() for label in view.dashboard.findChildren(__import__('PySide6.QtWidgets', fromlist=['QLabel']).QLabel)])
+
+    def test_retry_local_rejection_does_not_call_provider(self):
+        self.ask.side_effect = quality_gate.ReviewUnavailable('Gemini indisponível.')
+        job = self.job(review=True)
+        self.ask.reset_mock()
+        with patch.object(quality_gate, 'local_rejection', return_value='Confira a gravação.'):
+            pipeline.retry_review(job, 'key', 'gemini', None, lambda _: None)
+        self.ask.assert_not_called()
+        self.assertEqual(metrics.load(job).review_status, 'REVISAO_INDISPONIVEL')
+        self.assertIn('não foi enviada', demand.load(job).quality_note)
+
+    def test_503_preserves_transcript_and_marks_review_unavailable(self):
+        self.ask.side_effect = quality_gate.ReviewUnavailable(
+            'O Gemini está temporariamente indisponível. A transcrição foi salva sem revisão com IA.')
+        job = self.job(review=True)
+        stats = metrics.load(job)
+        self.assertTrue(stats.finished)
+        self.assertEqual(stats.review_status, 'REVISAO_INDISPONIVEL')
+        self.assertFalse((job / 'texto_normalizado.txt').exists())
+        self.assertIn(SENTENCE, (job / 'transcricao.txt').read_text(encoding='utf8'))
+        self.assertIn('sem revisão com IA', '\n'.join(p.text for p in Document(job / 'transcricao.docx').paragraphs))
+        self.assertNotIn('Texto revisado', Dashboard._achievements(stats))
+        view = DemandView()
+        view.show_demand(demand.load(job), finished_now=True)
+        self.assertEqual(view.quality.text(), 'Revisão indisponível')
+        self.assertIn('temporariamente indisponível', view.banner.text())
+        self.assertEqual(view.dashboard.dorinha.mood, 'atenta')
+        self.assertFalse((job / 'erro.txt').exists())
 
     def test_corrupt_second_save_preserves_first_document(self):
         target = self.root/'test.docx'

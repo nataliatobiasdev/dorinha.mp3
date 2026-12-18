@@ -418,7 +418,7 @@ class Dashboard(QWidget):
         row = QHBoxLayout(card)
         row.setContentsMargins(16, 12, 22, 12)
         row.setSpacing(16)
-        attention = bool(m.warnings or m.low_minutes or m.review_status in ("REPROVADA", "APROVADA_COM_RESSALVAS"))
+        attention = bool(m.warnings or m.low_minutes or m.review_status in ("REPROVADA", "APROVADA_COM_RESSALVAS", "REVISAO_INDISPONIVEL"))
         self.dorinha = ResultDorinha(width=120, attention=attention)
         row.addWidget(self.dorinha, 0, Qt.AlignVCenter)
         col = QVBoxLayout()
@@ -459,6 +459,8 @@ class Dashboard(QWidget):
             chips.append(chip(text, "neutral"))
         if m.incomplete_review:
             chips.append(chip("Texto original preservado", "info"))
+        elif m.review_status == "REVISAO_INDISPONIVEL":
+            chips.append(chip("Revisão indisponível", "info"))
         elif m.local_warning:
             chips.append(chip("Revisão online ignorada", "neutral"))
         elif m.review_provider:
@@ -607,10 +609,11 @@ class ErrorSummary(GlassCard):
         row.addWidget(self.dorinha, 0, Qt.AlignVCenter)
         col = QVBoxLayout()
         col.setSpacing(6)
-        kicker = _label("ERRO NO PROCESSAMENTO", "caption", wrap=False)
+        retry_review = m.review_status == 'REVISAO_INDISPONIVEL'
+        kicker = _label("REVISÃO INDISPONÍVEL" if retry_review else "ERRO NO PROCESSAMENTO", "caption", wrap=False)
         kicker.setStyleSheet(f"color: {T.COLORS['danger_fg']};")
         col.addWidget(kicker)
-        title = _big("Não foi possível concluir a transcrição", 24)
+        title = _big("Transcrição salva" if retry_review else "Não foi possível concluir a transcrição", 24)
         title.setWordWrap(True)
         col.addWidget(title)
         if m.error:
@@ -620,7 +623,8 @@ class ErrorSummary(GlassCard):
             why.setStyleSheet(f"font-size: 14px; color: {T.COLORS['ink_2']};")
             why.setTextInteractionFlags(Qt.TextSelectableByMouse)
             col.addWidget(why)
-        hint = _label("Os arquivos já salvos estão abaixo. Consulte erro.txt nos detalhes técnicos. "
+        hint = _label("Os arquivos já salvos estão abaixo. Use “Tentar revisão novamente” para reenviar somente o texto."
+                      if retry_review else "Os arquivos já salvos estão abaixo. Consulte erro.txt nos detalhes técnicos. "
                       "Para tentar novamente, clique em “Nova transcrição”.")
         col.addWidget(hint)
         col.addStretch(1)

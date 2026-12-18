@@ -52,9 +52,10 @@ if len(sys.argv) == 3 and sys.argv[1] == '--self-test':
 
 import os
 import time
+import json
 
 from PySide6.QtCore import QObject, QThread, QTimer, Signal, Slot
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QInputDialog, QLineEdit
 
 from dorinha_ui.widgets.confirmation import Confirmation
 
@@ -99,10 +100,15 @@ class JobWorker(QObject):
             from pipeline import run_job  # heavy imports happen off the GUI thread
             j = self.job
             with cancellation_scope(self._cancel):
-                result = run_job(j['file'], j['out_dir'], j['api_key'], j['model'], self._on_progress,
-                                 lambda path: self.job_created.emit(str(path)), review=j['review'],
-                                 provider=j.get('provider', 'gemini'), provider_model=j.get('provider_model') or None,
-                                 audio_mode=j.get('audio_mode', 'auto'))
+                if j.get('retry_folder'):
+                    from pipeline import retry_review
+                    result = retry_review(j['retry_folder'], j['api_key'], j['provider'], j.get('provider_model'),
+                                          self._on_progress, lambda path: self.job_created.emit(str(path)))
+                else:
+                    result = run_job(j['file'], j['out_dir'], j['api_key'], j['model'], self._on_progress,
+                                     lambda path: self.job_created.emit(str(path)), review=j['review'],
+                                     provider=j.get('provider', 'gemini'), provider_model=j.get('provider_model') or None,
+                                     audio_mode=j.get('audio_mode', 'auto'))
             self.done.emit(str(result))
         except JobCancelled:
             self.cancelled.emit()
@@ -155,6 +161,7 @@ class Controller(QObject):
         win.delete_key_requested.connect(self.delete_key)
         win.cancel_requested.connect(self.cancel)
         win.delete_demand_requested.connect(self.delete_demand)
+        win.retry_review_requested.connect(self.retry_review)
         self.release = None
         self.update_thread = self.update_worker = self.update_dialog = None
         self._manual_check = False
@@ -203,14 +210,51 @@ class Controller(QObject):
         self.win.demand_deleted(folder)
         self.win.set_status('done', 'Demanda movida para a Lixeira.')
 
-    def confirm_review(self, provider: str) -> bool:
+    def confirm_review(self, provider: str, retry: bool = False) -> bool:
         name = {'gemini': 'ao Google (Gemini)', 'deepseek': 'ao DeepSeek'}[provider]
         return Confirmation.ask(
             self.win, 'Enviar para revisão com IA?',
             f'A Dorinha enviará a transcrição e os dados técnicos de qualidade {name}. '
             'O áudio fica no computador.',
-            'Transcrever e revisar', destructive=False,
+            'Revisar novamente' if retry else 'Transcrever e revisar', destructive=False,
         )
+
+    @Slot(str)
+    def retry_review(self, folder: str):
+        if self.thread is not None or self.win.busy:
+            return
+        try:
+            metadata = json.loads((Path(folder) / 'demanda.json').read_text(encoding='utf-8'))
+            provider = metadata.get('provedor_revisao') or 'gemini'
+            if provider not in credentials.TARGETS:
+                raise ValueError('Provedor de revisão desconhecido.')
+            key = credentials.load_key(credentials.target_for(provider)) or ''
+        except (OSError, ValueError, TypeError, AttributeError) as exc:
+            self.win.demand_view.banner.setText('Não consegui preparar a revisão. Confira a configuração da demanda.')
+            self.win.demand_view.banner.show()
+            return
+        if not key:
+            key, accepted = QInputDialog.getText(self.win, 'Chave da API',
+                f'Informe a chave do {provider.capitalize()} para revisar a transcrição.', QLineEdit.EchoMode.Password)
+            if not accepted or not key.strip():
+                return
+            key = key.strip()
+        if not self.confirm_review(provider, retry=True):
+            return
+        job = {'retry_folder': folder, 'file': metadata.get('video_original', Path(folder).name),
+               'out_dir': str(Path(folder).parent), 'model': metadata.get('modelo_whisper', 'medium'),
+               'review': True, 'provider': provider, 'provider_model': metadata.get('modelo_revisao'), 'api_key': key}
+        self.win.begin(job)
+        self.thread = QThread()
+        self.worker = JobWorker(job)
+        self.worker.moveToThread(self.thread)
+        self.thread.started.connect(self.worker.run)
+        self.worker.progress.connect(self.win.apply_event)
+        self.worker.job_created.connect(self.win.job_created)
+        self.worker.done.connect(self.on_done)
+        self.worker.failed.connect(self.on_failed)
+        self.worker.cancelled.connect(self.on_cancelled)
+        self.thread.start()
 
     @Slot(dict)
     def start(self, job: dict):

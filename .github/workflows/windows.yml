@@ -19,12 +19,12 @@ jobs:
           cache-dependency-path: requirements-windows.lock
       - name: Instalar Inno Setup
         run: choco install innosetup --no-progress -y
-      - name: Validar atualização a partir da v0.4.1
+      - name: Validar atualização a partir da v0.4.2
         shell: pwsh
         run: |
-          $previous = Join-Path $env:RUNNER_TEMP 'Dorinha-0.4.1.exe'
-          Invoke-WebRequest 'https://github.com/nataliatobiasdev/dorinha.mp3/releases/download/v0.4.1/Dorinha-Instalador.exe' -OutFile $previous
-          if ((Get-FileHash $previous -Algorithm SHA256).Hash -ne '545944127e30745312b3568f103f8ce63b3f6dfec2ee3531544787ae8318dbfa') { throw 'SHA-256 da versão anterior inválido.' }
+          $previous = Join-Path $env:RUNNER_TEMP 'Dorinha-0.4.2.exe'
+          Invoke-WebRequest 'https://github.com/nataliatobiasdev/dorinha.mp3/releases/download/v0.4.2/Dorinha-Instalador.exe' -OutFile $previous
+          if ((Get-FileHash $previous -Algorithm SHA256).Hash -ne '51880b2ace89ad9f9c112576396221cd7f2d8795edc5ad0ebbf70ff3ec2b0b6b') { throw 'SHA-256 da versão anterior inválido.' }
           ./build.ps1 -PreviousInstaller $previous
           Get-FileHash ./installer-output/Dorinha-Instalador.exe -Algorithm SHA256 | Format-List
       - uses: actions/upload-artifact@v4

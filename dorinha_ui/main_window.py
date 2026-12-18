@@ -73,6 +73,7 @@ class MainWindow(QMainWindow):
     delete_key_requested = Signal(str)      # provider
     cancel_requested = Signal()
     delete_demand_requested = Signal(str)   # folder
+    retry_review_requested = Signal(str)
 
     PAGE_NEW, PAGE_PROGRESS, PAGE_DEMAND = range(3)
 
@@ -128,6 +129,7 @@ class MainWindow(QMainWindow):
         self.pages.addWidget(self.progress)
         self.demand_view = DemandView()
         self.demand_view.new_requested.connect(self.show_new)
+        self.demand_view.retry_review_requested.connect(self.retry_review_requested)
         self.pages.addWidget(self.demand_view)
 
         self.refresh_recent()

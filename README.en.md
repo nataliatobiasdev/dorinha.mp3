@@ -10,7 +10,12 @@ Dorinha is a free Windows app that turns videos and audio recordings of lectures
 
 [**Download for Windows**](https://github.com/nataliatobiasdev/dorinha.mp3/releases/latest/download/Dorinha-Instalador.exe) · [How to use](#how-to-use) · [AI review](#ai-review-area-optional)
 
-## What’s new in 0.4.2
+## What’s new in 0.4.3
+
+- **Recoverable review.** If the AI is unavailable or review fails, the local transcript remains accessible. Retry review using the saved text without transcribing audio again.
+- **Clearer messages.** Dorinha explains known access, connection, rate-limit and provider availability errors.
+
+### What’s new in 0.4.2
 
 - **Speech preserved.** Suspect phrases remain available for checking. Treatment comparison uses the correct audio and reports any fallback to automatic treatment.
 - **Safer review.** Large changes, altered numbers or negations keep the original passage and mark the review incomplete. Always check the result against the audio.
@@ -169,6 +174,10 @@ Room echo cannot be removed reliably without an audio AI model; it is only flagg
 ## AI review area (optional)
 
 The review is **off by default**. When it is on, Dorinha sends **the transcript and technical quality data** (such as confidence indicators and audio filters) to the AI you pick. It fixes punctuation and spelling, organizes paragraphs, flags passages that don't make sense and gives the quality badge. Dorinha asks you to confirm before sending anything. Each tab has a **Como configurar** (how to set up) button with a step-by-step guide.
+
+If review cannot finish, the local transcript remains available. The message explains known errors, and **Tentar revisão novamente** (retry review) sends the saved text after confirmation. The audio is not extracted or transcribed again. If the provider is temporarily unavailable, wait before retrying.
+
+![Unavailable review with the retry option](docs/screens/9-revisao-indisponivel.png)
 
 Dorinha checks each response for signs of substantial differences from the submitted text. When it finds them, it preserves the original passage and marks the review incomplete. This check cannot guarantee fidelity, so listen to the recording as well.
 

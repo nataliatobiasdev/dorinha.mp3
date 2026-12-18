@@ -40,6 +40,7 @@ QUALITY = {  # status from avaliacao_qualidade.json → (chip kind, chip text, m
     "APROVADA": ("success", "Aprovada", "A revisão não encontrou problemas de coesão."),
     "APROVADA_COM_RESSALVAS": ("info", "Com ressalvas", "Há trechos para conferir com o áudio."),
     "REPROVADA": ("danger", "Confira o áudio", "A transcrição pode estar comprometida. Confira o texto revisado com o áudio."),
+    "REVISAO_INDISPONIVEL": ("info", "Revisão indisponível", "A transcrição foi salva sem revisão com IA."),
 }
 
 
@@ -108,6 +109,8 @@ def load(folder: str | Path) -> Demand:
     for name, label, group in FILES:
         if incomplete and name == "texto_normalizado.txt":
             label = "Texto com revisão parcial"
+        elif quality == "REVISAO_INDISPONIVEL" and name == "texto_normalizado.txt":
+            label = "Texto de revisão anterior"
         path = folder / name
         exists = path.exists()
         if name in LEGACY and not exists:
