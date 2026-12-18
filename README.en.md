@@ -14,6 +14,7 @@ Dorinha is a free Windows app that turns videos and audio recordings of lectures
 
 - **Recoverable review.** If the AI is unavailable or review fails, the local transcript remains accessible. Retry review using the saved text without transcribing audio again.
 - **Clearer messages.** Dorinha explains known access, connection, rate-limit and provider availability errors.
+- **Windows icon.** Window and shortcut icon handling has been strengthened for the taskbar.
 
 ### What’s new in 0.4.2
 

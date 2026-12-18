@@ -12,6 +12,7 @@ A Dorinha transforma em texto vídeos e áudios em português de palestras, aula
 
 - **Revisão recuperável.** Se a IA estiver indisponível ou ocorrer outro erro de revisão, a transcrição continua acessível. A demanda oferece uma nova tentativa usando o texto salvo, sem transcrever o áudio novamente.
 - **Mensagens mais claras.** A Dorinha explica erros conhecidos de acesso, conexão, limite de solicitações e indisponibilidade do provedor.
+- **Ícone no Windows.** O ícone da janela e dos atalhos foi reforçado para aparecer corretamente na barra de tarefas.
 
 ### Novidades da versão 0.4.2
 

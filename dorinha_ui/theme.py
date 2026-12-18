@@ -82,7 +82,8 @@ def apply_theme(app: QApplication) -> None:
     pal.setColor(QPalette.PlaceholderText, qcolor("muted_2"))
     app.setPalette(pal)
 
-    app.setWindowIcon(QIcon(asset("app-icon.ico")))
+    # PNG is decoded by Qt itself, including in packaged builds without the ICO plugin.
+    app.setWindowIcon(QIcon(asset("app-icon-256.png")))
     app.setStyleSheet(build_stylesheet())
 
 

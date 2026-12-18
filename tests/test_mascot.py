@@ -66,6 +66,7 @@ class MascotTest(unittest.TestCase):
         for mood in ("default", "listening", "happy", "sleep"):
             self.assertTrue(QSvgRenderer(asset("mascot", f"dorinha-{mood}.svg")).isValid())
         icon = QIcon(asset("app-icon.ico"))
+        self.assertFalse(QIcon(asset("app-icon-256.png")).pixmap(32, 32).isNull())
         for size in (16, 24, 32, 48, 256):
             self.assertIn(QSize(size, size), icon.availableSizes())
 

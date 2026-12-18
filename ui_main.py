@@ -33,7 +33,7 @@ if len(sys.argv) == 3 and sys.argv[1] == '--self-test':
         # Interface: Qt, SVG plugin and bundled assets
         import os
         os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
-        from PySide6.QtGui import QGuiApplication, QImage, QPainter
+        from PySide6.QtGui import QGuiApplication, QIcon, QImage, QPainter
         from PySide6.QtSvg import QSvgRenderer
         from dorinha_ui.theme import asset
         _app = QGuiApplication([])
@@ -44,6 +44,7 @@ if len(sys.argv) == 3 and sys.argv[1] == '--self-test':
         for font in ('Fredoka-Bold.ttf', 'Nunito-Regular.ttf'):
             assert Path(asset('fonts', font)).is_file(), f'Fonte ausente: {font}'
         assert Path(asset('app-icon.ico')).is_file(), 'Ícone ausente'
+        assert not QIcon(asset('app-icon-256.png')).pixmap(32, 32).isNull(), 'Ícone da janela não carregou'
         Path(sys.argv[2]).write_text('OK', encoding='utf-8')
     except Exception:
         Path(sys.argv[2]).write_text(traceback.format_exc(), encoding='utf-8')
@@ -441,6 +442,7 @@ def ui_test(out: str):
                          'elapsed_seconds': 72, 'status': 'em_andamento',
                          'step_statuses': {'extract': 'concluido', 'transcribe': 'em_andamento', 'review': 'pulado'}})
         app.processEvents()
+        assert not win.windowIcon().pixmap(32, 32).isNull(), 'Ícone da janela não carregou'
         assert win.progress.kicker.text().startswith('ETAPA 5 DE 7'), win.progress.kicker.text()
         assert win.progress.bar.value() == 630
         assert win.progress.clock.text().startswith('Decorrido'), win.progress.clock.text()
@@ -467,6 +469,7 @@ def main():
     app.setApplicationName('Dorinha')
     apply_theme(app)
     win = build_window()
+    win.setWindowIcon(app.windowIcon())
     controller = Controller(win)  # keep a reference: it owns the worker thread
     win.show()
     updater.clean_downloads()

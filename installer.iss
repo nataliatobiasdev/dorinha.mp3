@@ -26,8 +26,8 @@ Type: filesandordirs; Name: "{app}\_internal"
 [Files]
 Source: "dist\Dorinha\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 [Icons]
-Name: "{group}\Dorinha"; Filename: "{app}\Dorinha.exe"
-Name: "{autodesktop}\Dorinha"; Filename: "{app}\Dorinha.exe"; Tasks: desktopicon
+Name: "{group}\Dorinha"; Filename: "{app}\Dorinha.exe"; IconFilename: "{app}\Dorinha.exe"; AppUserModelID: "Dorinha.Transcricao"
+Name: "{autodesktop}\Dorinha"; Filename: "{app}\Dorinha.exe"; IconFilename: "{app}\Dorinha.exe"; AppUserModelID: "Dorinha.Transcricao"; Tasks: desktopicon
 [Tasks]
 Name: "desktopicon"; Description: "Criar atalho na área de trabalho"; Flags: unchecked
 [Run]
